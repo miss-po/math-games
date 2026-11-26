@@ -58,6 +58,7 @@
   <span class="filter-label">篩選主題：</span>
   <select id="categoryFilter" onchange="filterGames()">
     <option value="all">🌟 顯示所有遊戲</option>
+    <option value="spatial">🧭 方位與空間</option>
     <option value="area">📐 面積單元</option>
     <option value="multiply">✖️ 乘法單元</option>
     <option value="division">🔀 除法單元</option>
@@ -66,6 +67,17 @@
 </div>
 
 <div class="menu-grid">
+  <!-- Spatial & Direction Games -->
+  <a href="games/direction-learning.html" class="menu-btn" data-category="spatial" style="border-color: #22c55e;">
+    <div class="btn-icon-wrapper" style="background-color: #dcfce7;">🧭</div>
+    <div class="btn-text" style="color: #15803d;">方向與空間學習遊戲</div>
+  </a>
+
+  <a href="games/direction-advanced.html" class="menu-btn" data-category="spatial" style="border-color: #2563eb;">
+    <div class="btn-icon-wrapper" style="background-color: #dbeafe;">🗺️</div>
+    <div class="btn-text" style="color: #1e3a8a;">高階方位與地圖導航挑戰</div>
+  </a>
+
   <!-- Area Games -->
   <a href="games/area-learning.html" class="menu-btn" data-category="area">
     <div class="btn-icon-wrapper">🟩</div>
