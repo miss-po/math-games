@@ -1,0 +1,2054 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>高階方位與地圖導航挑戰 Advanced Direction Game</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100vw; height: 100dvh; margin: 0; padding: 6px;
+    font-family: system-ui, -apple-system, 'Microsoft JhengHei', sans-serif;
+    background-color: #eff6ff; display: flex; flex-direction: column; align-items: center; overflow: hidden;
+  }
+  .game-container {
+    width: 100%; max-width: 780px; height: 100%; max-height: 100dvh;
+    display: flex; flex-direction: column; gap: 6px; position: relative; overflow: hidden;
+  }
+
+  /* Header Controls */
+  .header {
+    flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    background: #ffffff; padding: 6px 10px; border-radius: 12px; border: 2px solid #93c5fd; flex-wrap: wrap;
+  }
+  .back-btn {
+    background: #ef4444; color: white; border: none; padding: 5px 10px; border-radius: 8px;
+    font-size: 13px; font-weight: bold; text-decoration: none; box-shadow: 0 2px 0 #b91c1c; white-space: nowrap;
+  }
+  .custom-select {
+    background: #2563eb; color: white; border: none; padding: 6px 8px; border-radius: 8px;
+    font-weight: bold; font-size: 12px; cursor: pointer; outline: none; box-shadow: 0 2px 0 #1d4ed8;
+    max-width: 245px;
+  }
+  .header-right {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .timer-pill {
+    background: #fef3c7; border: 2px solid #f59e0b; color: #92400e;
+    font-size: 12px; font-weight: 800; padding: 2px 7px; border-radius: 9px;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+
+  /* 10 Progress Dots */
+  .progress-container { display: flex; align-items: center; gap: 3px; }
+  .progress-dot {
+    width: 19px; height: 19px; border-radius: 50%; background: #e2e8f0; border: 1.5px solid #cbd5e1;
+    display: flex; align-items: center; justify-content: center; font-size: 10px; color: #64748b; font-weight: bold;
+  }
+  .progress-dot.active { background: #dbeafe; border-color: #2563eb; color: #1e3a8a; transform: scale(1.08); }
+  .progress-dot.completed { background: #22c55e; border-color: #15803d; color: white; }
+  .progress-dot.had-wrong { background: #f97316; border-color: #c2410c; color: white; }
+
+  /* Bilingual Instruction Card */
+  .instruction-card {
+    flex: 0 0 auto; background: #ffffff; border: 3px solid #60a5fa; border-radius: 14px;
+    padding: 7px 12px; display: flex; align-items: center; gap: 10px; box-shadow: 0 3px 8px rgba(0,0,0,0.05);
+  }
+  .sound-btn {
+    background: #0284c7; color: white; border: none; width: 40px; height: 40px; border-radius: 50%;
+    font-size: 19px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    box-shadow: 0 3px 0 #0369a1; transition: transform 0.1s;
+  }
+  .sound-btn:active { transform: scale(0.92); }
+
+  .instruction-content { flex-grow: 1; display: flex; flex-direction: column; gap: 2px; }
+  .line-zh { font-size: 15px; font-weight: bold; color: #1e3a8a; line-height: 1.35; }
+  .line-en { font-size: 13px; font-weight: 600; color: #475569; line-height: 1.3; }
+
+  .kw-highlight {
+    font-size: 15px; font-weight: 900; color: #9f1239; background: #ffe4e6;
+    padding: 0 5px; border-radius: 5px; border: 1.5px solid #fda4af; display: inline-block; margin: 0 1px;
+  }
+
+  /* Stage Visual Canvas */
+  .stage-card {
+    flex: 1 1 auto; width: 100%; background: #ffffff; border: 3px solid #60a5fa;
+    border-radius: 18px; padding: 6px 10px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; position: relative; overflow: hidden; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
+  }
+  .stage-card.correct-flash {
+    border-color: #16a34a !important; background: #f0fdf4 !important;
+  }
+  .stage-card.wrong-flash {
+    border-color: #ef4444 !important; animation: shake 0.4s ease;
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25%, 75% { transform: translateX(-7px); }
+    50% { transform: translateX(7px); }
+  }
+
+  /* Map + Scale (flush below map edge) + Right Column (Compass & Directory) */
+  .map-scene {
+    display: flex; align-items: center; justify-content: center; gap: 16px; width: 100%; height: 100%;
+  }
+  .map-left-col {
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0;
+  }
+  .map-right-col {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  }
+
+  /* Contiguous 5x5 Grid (44px per cell, exact gridline alignment) */
+  .grid-5x5 {
+    display: grid; grid-template-columns: repeat(5, 44px); grid-template-rows: repeat(5, 44px);
+    gap: 0; padding: 0; background: #ffffff; border: 2px solid #475569;
+  }
+  .grid-5x5 .g-cell {
+    border: 1px solid #cbd5e1; border-radius: 0;
+  }
+
+  /* Contiguous 3x3 Grid (64px per cell, exact 1cm = 64px scale alignment) */
+  .grid-3x3 {
+    display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 64px);
+    gap: 0; padding: 0; background: #ffffff; border: 2px solid #475569;
+  }
+  .grid-3x3 .g-cell {
+    border: 1px solid #cbd5e1; border-radius: 0;
+  }
+
+  .g-cell {
+    background: #ffffff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 21px; font-weight: bold; position: relative; transition: all 0.2s;
+  }
+  .g-cell.clickable-cell { cursor: pointer; }
+  .g-cell.clickable-cell:hover { background: #eff6ff; }
+  .g-cell.start-cell { background: #fef9c3; }
+  .g-cell.path-cell { background: #eff6ff; }
+  .g-cell.target-highlight { background: #dcfce7 !important; outline: 3px solid #16a34a; z-index: 3; }
+  .g-label { font-size: 9px; font-weight: 800; color: #1e293b; line-height: 1.05; text-align: center; }
+
+  /* Realistic Architectural Floor Plan (8 cols x 6 rows, 32px per unit = 256x192px) */
+  .arch-floorplan {
+    display: grid;
+    grid-template-columns: repeat(8, 32px);
+    grid-template-rows: repeat(6, 32px);
+    background: #f1f5f9;
+    border: 3px solid #1e293b;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+    position: relative;
+  }
+  .arch-room {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 1.5px solid #475569;
+    position: relative;
+    padding: 1px;
+    transition: all 0.15s;
+  }
+  .arch-corridor {
+    background-color: #f8fafc;
+    background-image: linear-gradient(to right, rgba(203,213,225,0.45) 1px, transparent 1px),
+                      linear-gradient(to bottom, rgba(203,213,225,0.45) 1px, transparent 1px);
+    background-size: 16px 16px;
+    border: none;
+  }
+  .arch-road {
+    background-color: #cbd5e1;
+    background-image: linear-gradient(to right, rgba(255,255,255,0.6) 8px, transparent 8px);
+    background-size: 16px 100%;
+    border: none;
+  }
+  .arch-path {
+    background-color: #fef3c7;
+    background-image: radial-gradient(#d97706 1px, transparent 1px);
+    background-size: 10px 10px;
+    border: none;
+  }
+  .room-anchor { background: #ede9fe; }
+  .room-shop   { background: #eff6ff; }
+  .room-atrium { background: #fef9c3; border: 2px dashed #d97706; }
+  .room-garden { background: #dcfce7; border: 1.5px solid #16a34a; }
+  .room-fac    { background: #e0f2fe; }
+  .room-gate   { background: #fee2e2; border: 2px solid #dc2626; }
+
+  .arch-room.clickable-cell { cursor: pointer; }
+  .arch-room.clickable-cell:hover { filter: brightness(0.94); }
+  .arch-room.start-cell {
+    background: #fde047 !important;
+    border: 2.5px solid #ca8a04 !important;
+    z-index: 3;
+  }
+  .arch-room.target-highlight {
+    background: #86efac !important;
+    outline: 3px solid #15803d;
+    z-index: 4;
+  }
+  .room-icon { font-size: 16px; line-height: 1; }
+  .room-icon.lg { font-size: 20px; }
+  .room-name {
+    font-size: 8.5px; font-weight: 900; color: #0f172a; line-height: 1.05;
+    text-align: center; margin-top: 1px; letter-spacing: -0.2px;
+  }
+
+  /* Directory / Map Legend Box */
+  .legend-box {
+    background: #f8fafc; border: 2px solid #94a3b8; border-radius: 10px; padding: 4px 8px;
+    display: flex; flex-direction: column; gap: 2px; min-width: 150px;
+  }
+  .legend-title { font-size: 10.5px; font-weight: 900; color: #0f172a; border-bottom: 1px solid #cbd5e1; padding-bottom: 2px; }
+  .legend-item { font-size: 10px; font-weight: 700; color: #334155; display: flex; align-items: center; gap: 4px; }
+
+  /* Controls Card */
+  .controls-card {
+    flex: 0 0 auto; width: 100%; background: #ffffff; border: 2px solid #93c5fd; border-radius: 14px;
+    padding: 7px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 70px;
+  }
+  .options-flex { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; }
+
+  .option-btn {
+    padding: 7px 13px; font-size: 14.5px; font-weight: bold; color: #1e3a8a; background: #eff6ff;
+    border: 2px solid #93c5fd; border-radius: 11px; cursor: pointer; box-shadow: 0 3px 0 #93c5fd;
+    display: flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.1s;
+  }
+  .option-btn:active { transform: translateY(2px); box-shadow: none; background: #dbeafe; }
+  .option-btn.correct-btn { background: #22c55e !important; color: white !important; border-color: #15803d !important; box-shadow: 0 3px 0 #15803d !important; }
+  .option-btn.wrong-btn { background: #ef4444 !important; color: white !important; border-color: #b91c1c !important; box-shadow: 0 3px 0 #b91c1c !important; }
+
+  .feedback { font-size: 14px; font-weight: bold; min-height: 18px; text-align: center; }
+  .correct { color: #16a34a; }
+  .wrong { color: #dc2626; }
+  .hidden { display: none !important; }
+
+  /* Marking Page Modal */
+  .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.65); display: flex; justify-content: center; align-items: center; z-index: 40; padding: 12px; }
+  .marking-box {
+    background: white; border: 4px solid #2563eb; border-radius: 22px;
+    padding: 16px 18px; text-align: center; max-width: 96%; width: 470px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.25); animation: popIn 0.25s ease;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  @keyframes popIn { 0% { transform: scale(0.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+  .marking-header { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .marking-title { font-size: 21px; font-weight: 900; color: #1e3a8a; }
+  .marking-subtitle { font-size: 13px; font-weight: 700; color: #475569; }
+  .grade-badge {
+    display: inline-block; padding: 3px 14px; border-radius: 20px; font-size: 13px; font-weight: 900; margin-top: 3px;
+  }
+
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%;
+  }
+  .stat-card {
+    border-radius: 14px; padding: 9px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .stat-card.stat-correct { background: #dcfce7; border: 2px solid #22c55e; color: #15803d; }
+  .stat-card.stat-wrong { background: #fee2e2; border: 2px solid #ef4444; color: #b91c1c; }
+  .stat-card.stat-time { background: #fef3c7; border: 2px solid #f59e0b; color: #92400e; }
+  .stat-num { font-size: 21px; font-weight: 900; line-height: 1.1; }
+  .stat-label { font-size: 11px; font-weight: 800; }
+  .stat-sub { font-size: 10px; font-weight: 700; opacity: 0.85; }
+
+  .q-review-panel {
+    background: #f8fafc; border: 2px solid #cbd5e1; border-radius: 14px; padding: 8px 10px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .q-review-title { font-size: 12px; font-weight: 800; color: #334155; text-align: left; }
+  .q-review-grid {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
+  }
+  .q-pill {
+    padding: 5px 2px; border-radius: 8px; font-size: 11px; font-weight: 800;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+  }
+  .q-pill.pass { background: #dcfce7; border: 1.5px solid #22c55e; color: #15803d; }
+  .q-pill.fail { background: #fee2e2; border: 1.5px solid #ef4444; color: #b91c1c; }
+
+  .modal-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+  .modal-btn { background: #2563eb; color: white; border: none; padding: 9px 15px; font-size: 14px; font-weight: bold; border-radius: 12px; cursor: pointer; box-shadow: 0 3px 0 #1d4ed8; }
+  .modal-btn-retry { background: #f59e0b; color: white; border: none; padding: 9px 13px; font-size: 14px; font-weight: bold; border-radius: 12px; cursor: pointer; box-shadow: 0 3px 0 #b45309; }
+  .modal-btn-secondary { background: #64748b; color: white; border: none; padding: 9px 13px; font-size: 14px; font-weight: bold; border-radius: 12px; cursor: pointer; text-decoration: none; box-shadow: 0 3px 0 #475569; }
+</style>
+</head>
+<body>
+
+<div class="game-container">
+  <div class="header">
+    <a href="../index.html" class="back-btn">🏠 主頁</a>
+    
+    <select id="stageSelect" class="custom-select" onchange="changeStage(this.value)">
+      <option value="1">層階 1: 八方位與方位圈 (Compass Circle)</option>
+      <option value="2">層階 2: 相反方向與旋轉 (Opposite & Turn)</option>
+      <option value="3">層階 3: 方位與角度 (Directions & Angles)</option>
+      <option value="4">層階 4: 方格與平面圖導航 (Grid & Floor Plan)</option>
+      <option value="5">層階 5: 相對方位 (Relative Directions)</option>
+      <option value="6">層階 6: 路線圖與比例尺 (Route & Scale)</option>
+      <option value="7">層階 7: 多元平面圖綜合挑戰 (Floor Plans & Scale)</option>
+    </select>
+    
+    <div class="header-right">
+      <div class="timer-pill" id="liveTimer">⏱️ 00:00</div>
+      <div class="progress-container" id="progressDots"></div>
+    </div>
+  </div>
+
+  <!-- Bilingual Instruction Card -->
+  <div class="instruction-card">
+    <button class="sound-btn" onclick="replayVoice()">🔊</button>
+    <div class="instruction-content">
+      <div class="line-zh" id="textZh">載入中...</div>
+      <div class="line-en" id="textEn">Loading...</div>
+    </div>
+  </div>
+
+  <!-- Stage Visual Area -->
+  <div class="stage-card" id="stageCard">
+    <div id="visualCanvas" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center;"></div>
+  </div>
+
+  <!-- Answer Controls -->
+  <div class="controls-card">
+    <div class="options-flex" id="optionsFlex"></div>
+    <div class="feedback" id="feedback"></div>
+  </div>
+
+  <!-- Marking Page Modal -->
+  <div class="overlay hidden" id="markingModal">
+    <div class="marking-box">
+      <div class="marking-header">
+        <div style="font-size: 42px; line-height: 1;" id="markingEmoji">🏆</div>
+        <div class="marking-title" id="markingTitle">層階 1 成績報告 Marking Page</div>
+        <div class="marking-subtitle" id="markingSubtitle">Stage 1 Performance Summary</div>
+        <div class="grade-badge" id="gradeBadge">🌟 表現優異 Excellent!</div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card stat-correct">
+          <div class="stat-num" id="statCorrectNum">10 / 10</div>
+          <div class="stat-label">✅ 答對題數</div>
+          <div class="stat-sub">Correct</div>
+        </div>
+        <div class="stat-card stat-wrong">
+          <div class="stat-num" id="statWrongNum">0 / 10</div>
+          <div class="stat-label">❌ 答錯題數</div>
+          <div class="stat-sub" id="statWrongSub">Wrong (0 次錯誤)</div>
+        </div>
+        <div class="stat-card stat-time">
+          <div class="stat-num" id="statTimeNum">00:45</div>
+          <div class="stat-label">⏱️ 所用時間</div>
+          <div class="stat-sub" id="statTimeSub">45 秒 (sec)</div>
+        </div>
+      </div>
+
+      <div class="q-review-panel">
+        <div class="q-review-title">📋 逐題作答紀錄 Question Breakdown (1–10)：</div>
+        <div class="q-review-grid" id="qReviewGrid"></div>
+      </div>
+
+      <div class="modal-actions">
+        <a href="../index.html" class="modal-btn-secondary">🏠 返回選單</a>
+        <button class="modal-btn-retry" onclick="retryCurrentStage()">🔄 重玩本層階 Retry</button>
+        <button class="modal-btn" id="nextLevelBtn">前往下一層階 ➔ Next</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const TOTAL_Q = 10;
+
+  // Build 10 progress dots dynamically
+  const dotsContainer = document.getElementById('progressDots');
+  for (let i = 1; i <= TOTAL_Q; i++) {
+    const d = document.createElement('div');
+    d.className = 'progress-dot';
+    d.id = `dot-${i}`;
+    d.innerText = i;
+    dotsContainer.appendChild(d);
+  }
+
+  // Pure Cantonese TTS (zh-HK) with Emoji Filter
+  function speakCantonese(text) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const cleanText = text
+      .replace(/<[^>]*>/g, '')
+      .replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '')
+      .trim();
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.lang = 'zh-HK';
+    utterance.rate = 0.85;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  // Web Audio Sound Effects
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audio = null;
+  function playSound(type) {
+    if (!audio) audio = new AudioCtx();
+    const osc = audio.createOscillator(), g = audio.createGain();
+    osc.connect(g); g.connect(audio.destination);
+    const now = audio.currentTime;
+    if (type === 'wrong') {
+      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(200, now); osc.frequency.setValueAtTime(150, now + 0.15);
+      g.gain.setValueAtTime(0.3, now); osc.start(now); osc.stop(now + 0.25);
+    } else if (type === 'win') {
+      [523, 659, 783].forEach((f, i) => osc.frequency.setValueAtTime(f, now + i * 0.1));
+      g.gain.setValueAtTime(0.3, now); osc.start(now); osc.stop(now + 0.4);
+    }
+  }
+
+  let currentStage = 1;
+  let qIndex = 0;
+  let currentQ = {};
+  let cantoneseVoiceText = '';
+  let isAnswerLocked = false;
+  let lastQKey = '';
+  let usedQKeysInRound = new Set(); // Tracks all question+answer signatures across the 10-question round!
+  let lastAnsVal = '';
+
+  // Scoring & Timer State
+  let stageStartTime = Date.now();
+  let timerInterval = null;
+  let currentQHadWrong = false;
+  let totalWrongClicks = 0;
+  let questionResults = [];
+
+  function formatDuration(ms) {
+    const totalSec = Math.max(1, Math.round(ms / 1000));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return {
+      mmss: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`,
+      totalSec, mins, secs
+    };
+  }
+
+  function startStageTimer() {
+    if (timerInterval) clearInterval(timerInterval);
+    stageStartTime = Date.now();
+    document.getElementById('liveTimer').innerText = '⏱️ 00:00';
+    timerInterval = setInterval(() => {
+      const { mmss } = formatDuration(Date.now() - stageStartTime);
+      document.getElementById('liveTimer').innerText = `⏱️ ${mmss}`;
+    }, 500);
+  }
+
+  function stopStageTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  function resetStageMetrics() {
+    qIndex = 0;
+    lastQKey = '';
+    lastAnsVal = '';
+    usedQKeysInRound.clear();
+    currentQHadWrong = false;
+    totalWrongClicks = 0;
+    questionResults = [];
+    startStageTimer();
+  }
+
+  const DIRS_8 = [
+    { zh: '北', en: 'North', shortEn: 'N', deg: 0 },
+    { zh: '東北', en: 'Northeast', shortEn: 'NE', deg: 45 },
+    { zh: '東', en: 'East', shortEn: 'E', deg: 90 },
+    { zh: '東南', en: 'Southeast', shortEn: 'SE', deg: 135 },
+    { zh: '南', en: 'South', shortEn: 'S', deg: 180 },
+    { zh: '西南', en: 'Southwest', shortEn: 'SW', deg: 225 },
+    { zh: '西', en: 'West', shortEn: 'W', deg: 270 },
+    { zh: '西北', en: 'Northwest', shortEn: 'NW', deg: 315 }
+  ];
+
+  const SCREEN_VECTORS = {
+    0:   { dr: -1, dc: 0 },
+    45:  { dr: -1, dc: 1 },
+    90:  { dr: 0,  dc: 1 },
+    135: { dr: 1,  dc: 1 },
+    180: { dr: 1,  dc: 0 },
+    225: { dr: 1,  dc: -1 },
+    270: { dr: 0,  dc: -1 },
+    315: { dr: -1, dc: -1 }
+  };
+
+  function compassToScreenDelta(dirZh, northScreenDeg) {
+    const dirObj = DIRS_8.find(d => d.zh === dirZh);
+    const screenDeg = (dirObj.deg + northScreenDeg) % 360;
+    return SCREEN_VECTORS[screenDeg];
+  }
+
+  // STRICT 45-degree exact direction check using architectural room anchor centers (ar, ac)!
+  function exactScreenDeltaToCompass(dr, dc, northScreenDeg) {
+    const eps = 0.01;
+    const isDrZero = Math.abs(dr) < eps;
+    const isDcZero = Math.abs(dc) < eps;
+    const isDiag45 = Math.abs(Math.abs(dr) - Math.abs(dc)) < eps;
+
+    if (isDrZero && isDcZero) return null;
+    if (!isDrZero && !isDcZero && !isDiag45) return null;
+
+    let screenAng = null;
+    if (dr < -eps && isDcZero) screenAng = 0;
+    else if (dr < -eps && dc > eps) screenAng = 45;
+    else if (isDrZero && dc > eps) screenAng = 90;
+    else if (dr > eps && dc > eps) screenAng = 135;
+    else if (dr > eps && isDcZero) screenAng = 180;
+    else if (dr > eps && dc < -eps) screenAng = 225;
+    else if (isDrZero && dc < -eps) screenAng = 270;
+    else if (dr < -eps && dc < -eps) screenAng = 315;
+
+    if (screenAng === null) return null;
+    const compassAng = (screenAng - northScreenDeg + 360) % 360;
+    return DIRS_8.find(d => d.deg === compassAng).zh;
+  }
+
+  // Progressive North Twist Configuration for Map Stages (4, 5, 6, 7)
+  function getMapCompassConfig(qIdx) {
+    if (qIdx < 4) return { northDeg: 0, northOnly: false };
+    if (qIdx < 6) return { northDeg: 0, northOnly: true };
+    if (qIdx < 8) {
+      const orthoTwists = [90, 180, 270];
+      return { northDeg: orthoTwists[(qIdx + Math.floor(Math.random() * 3)) % 3], northOnly: true };
+    }
+    const diagTwists = [315, 135, 45, 225]; // 左上, 右下, 右上, 左下
+    return { northDeg: diagTwists[(qIdx + Math.floor(Math.random() * 4)) % 4], northOnly: true };
+  }
+
+  // Clean Visual Compass SVG
+  function renderSimpleCompass(northDeg, northOnly = false) {
+    const cx = 42, cy = 42, rOuter = 36, rLabel = 25;
+    const cardinals = northOnly
+      ? [{ zh: '北', en: 'N', baseDeg: 0, isNorth: true }]
+      : [
+          { zh: '北', en: 'N', baseDeg: 0, isNorth: true },
+          { zh: '東', en: 'E', baseDeg: 90, isNorth: false },
+          { zh: '南', en: 'S', baseDeg: 180, isNorth: false },
+          { zh: '西', en: 'W', baseDeg: 270, isNorth: false }
+        ];
+
+    let ticksHtml = '';
+    for (let a = 0; a < 360; a += 45) {
+      const p1 = polarToCartesian(cx, cy, rOuter - 3.5, a);
+      const p2 = polarToCartesian(cx, cy, rOuter, a);
+      ticksHtml += `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="#94a3b8" stroke-width="1.2" />`;
+    }
+
+    let labelsHtml = '';
+    cardinals.forEach(c => {
+      const actualDeg = (c.baseDeg + northDeg) % 360;
+      const pos = polarToCartesian(cx, cy, rLabel, actualDeg);
+      const bg = c.isNorth ? '#dc2626' : '#f1f5f9';
+      const fg = c.isNorth ? '#ffffff' : '#334155';
+      labelsHtml += `
+        <g transform="translate(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})">
+          <rect x="-11.5" y="-7" width="23" height="14" rx="4" fill="${bg}" />
+          <text x="0" y="3" text-anchor="middle" font-size="8.5" font-weight="900" fill="${fg}">${c.zh}${c.en}</text>
+        </g>
+      `;
+    });
+
+    return `
+      <svg viewBox="0 0 84 84" style="width: 80px; height: 80px; flex-shrink: 0;">
+        <circle cx="${cx}" cy="${cy}" r="${rOuter}" fill="#ffffff" stroke="#475569" stroke-width="2.2" />
+        ${ticksHtml}
+        <g transform="translate(${cx}, ${cy}) rotate(${northDeg})">
+          <polygon points="0,-15 4,0 -4,0" fill="#dc2626" />
+          <polygon points="0,15 4,0 -4,0" fill="#cbd5e1" />
+          <circle cx="0" cy="0" r="2.8" fill="#0f172a" />
+        </g>
+        ${labelsHtml}
+      </svg>
+    `;
+  }
+
+  // Red Double-Headed Arrow Scale positioned tight against the bottom edge (邊) of the grid
+  function renderGridRedArrowScale(metersPerGrid, cols = 5, cellPx = 44, borderPx = 2) {
+    const totalW = borderPx * 2 + cols * cellPx;
+    const x1 = borderPx + cellPx;
+    const x2 = borderPx + cellPx * 2;
+    const midX = (x1 + x2) / 2;
+    return `
+      <svg viewBox="0 0 ${totalW} 24" style="width: ${totalW}px; height: 24px; display: block; margin-top: 1px;">
+        <text x="${midX}" y="11" text-anchor="middle" font-size="12" font-weight="800" fill="#dc2626">${metersPerGrid} m</text>
+        <line x1="${x1 + 2}" y1="18" x2="${x2 - 2}" y2="18" stroke="#dc2626" stroke-width="2.2" />
+        <polygon points="${x1},18 ${x1 + 6},14.5 ${x1 + 6},21.5" fill="#dc2626" />
+        <polygon points="${x2},18 ${x2 - 6},14.5 ${x2 - 6},21.5" fill="#dc2626" />
+      </svg>
+    `;
+  }
+
+  // Black & White Linear Scale Bar positioned tight against the bottom wall of the floor plan
+  function renderLinearScaleBar(stepVal, unit = 'm', segments = 6, segPx = 32, borderPx = 3) {
+    const startX = borderPx;
+    const totalW = startX + segPx * segments + 36;
+    let rects = '';
+    let labels = '';
+    for (let i = 0; i <= segments; i++) {
+      const x = startX + i * segPx;
+      if (i < segments) {
+        const isBlack = i % 2 === 0;
+        rects += `<rect x="${x}" y="2" width="${segPx}" height="5.5" fill="${isBlack ? '#0f172a' : '#ffffff'}" stroke="#0f172a" stroke-width="1.2" />`;
+      }
+      const valText = i === segments ? `${i * stepVal} ${unit}` : `${i * stepVal}`;
+      labels += `<text x="${x}" y="18.5" text-anchor="${i === segments ? 'start' : 'middle'}" font-size="10.5" font-weight="800" fill="#0f172a">${valText}</text>`;
+    }
+    const bx1 = startX, bx2 = startX + segPx;
+    return `
+      <svg viewBox="0 0 ${totalW} 38" style="width: ${totalW}px; height: 38px; display: block; margin-top: 2px;">
+        ${rects}
+        ${labels}
+        <path d="M ${bx1} 22 L ${bx1} 27 L ${bx2} 27 L ${bx2} 22" fill="none" stroke="#0f172a" stroke-width="1.2" />
+        <text x="${(bx1 + bx2) / 2}" y="36.5" text-anchor="middle" font-size="10" font-weight="800" fill="#0f172a">1 cm</text>
+      </svg>
+    `;
+  }
+
+  // =========================================================================
+  // 5 REALISTIC ARCHITECTURAL FLOOR PLANS (8 cols x 6 rows, 32px per grid unit)
+  // =========================================================================
+  const REALISTIC_FLOOR_PLANS = {
+    mall: {
+      titleZh: '商場平面圖',
+      titleEn: 'shopping mall floor plan',
+      legendTitle: '🏬 商場指南 Directory',
+      scaleUnit: 20,
+      walkCls: 'arch-corridor',
+      walkways: [
+        { r: 2, c: 1, rs: 1, cs: 6 },
+        { r: 0, c: 2, rs: 6, cs: 1 },
+        { r: 0, c: 5, rs: 6, cs: 1 },
+        { r: 4, c: 3, rs: 1, cs: 2 }
+      ],
+      rooms: [
+        { id: 'cinema', icon: '🎬', zh: '戲院', en: 'Cinema', r: 0, c: 0, rs: 2, cs: 2, ar: 0.5, ac: 0.5, cls: 'room-anchor', lg: true },
+        { id: 'atrium', icon: '⛲', zh: '中央中庭', en: 'Atrium', r: 0, c: 3, rs: 2, cs: 2, ar: 0.5, ac: 3.5, cls: 'room-atrium', lg: true },
+        { id: 'super', icon: '🛒', zh: '超級市場', en: 'Supermarket', r: 0, c: 6, rs: 2, cs: 2, ar: 0.5, ac: 6.5, cls: 'room-anchor', lg: true },
+        { id: 'cafe', icon: '☕', zh: '咖啡店', en: 'Café', r: 2, c: 0, rs: 1, cs: 1, ar: 2.0, ac: 0.0, cls: 'room-shop' },
+        { id: 'book', icon: '📚', zh: '書店', en: 'Bookstore', r: 2, c: 7, rs: 1, cs: 1, ar: 2.0, ac: 7.0, cls: 'room-shop' },
+        { id: 'food', icon: '🍔', zh: '美食廣場', en: 'Food Court', r: 3, c: 0, rs: 3, cs: 2, ar: 3.5, ac: 0.5, cls: 'room-anchor', lg: true },
+        { id: 'toy', icon: '🧸', zh: '玩具店', en: 'Toy Shop', r: 3, c: 3, rs: 1, cs: 2, ar: 3.0, ac: 3.5, cls: 'room-shop' },
+        { id: 'entrance', icon: '🚪', zh: '商場正門', en: 'Entrance', r: 5, c: 3, rs: 1, cs: 2, ar: 5.0, ac: 3.5, cls: 'room-gate' },
+        { id: 'fashion', icon: '👗', zh: '時裝店', en: 'Fashion', r: 3, c: 6, rs: 2, cs: 2, ar: 3.5, ac: 6.5, cls: 'room-shop', lg: true },
+        { id: 'wc', icon: '🚻', zh: '洗手間', en: 'Washroom', r: 5, c: 6, rs: 1, cs: 2, ar: 5.0, ac: 6.5, cls: 'room-fac' }
+      ],
+      navMissions: [
+        { startId: 'atrium', targetId: 'cinema', d1: '西', s1: 3, d2: null, s2: 0 },
+        { startId: 'atrium', targetId: 'super', d1: '東', s1: 3, d2: null, s2: 0 },
+        { startId: 'atrium', targetId: 'food', d1: '南', s1: 3, d2: '西', s2: 3 },
+        { startId: 'atrium', targetId: 'fashion', d1: '南', s1: 3, d2: '東', s2: 3 },
+        { startId: 'atrium', targetId: 'entrance', d1: '南', s1: 4, d2: null, s2: 0 },
+        { startId: 'toy', targetId: 'cinema', d1: '北', s1: 2, d2: '西', s2: 3 },
+        { startId: 'toy', targetId: 'super', d1: '北', s1: 2, d2: '東', s2: 3 },
+        { startId: 'entrance', targetId: 'food', d1: '北', s1: 1, d2: '西', s2: 3 },
+        { startId: 'entrance', targetId: 'fashion', d1: '北', s1: 1, d2: '東', s2: 3 }
+      ],
+      routes: [
+        { startId: 'cinema', endId: 'super', steps: 6, routeZh: '由 🎬 戲院經主走廊行 6 格到 🛒 超級市場', routeEn: 'from Cinema 🎬 to Supermarket 🛒 (6 units)' },
+        { startId: 'super', endId: 'cinema', steps: 6, routeZh: '由 🛒 超級市場經主走廊行 6 格到 🎬 戲院', routeEn: 'from Supermarket 🛒 to Cinema 🎬 (6 units)' },
+        { startId: 'atrium', endId: 'entrance', steps: 4, routeZh: '由 ⛲ 中央中庭向南行 4 格到 🚪 商場正門', routeEn: 'from Atrium ⛲ to Entrance 🚪 (4 units)' },
+        { startId: 'cafe', endId: 'book', steps: 7, routeZh: '由 ☕ 咖啡店沿主走廊行 7 格到 📚 書店', routeEn: 'from Café ☕ to Bookstore 📚 (7 units)' },
+        { startId: 'food', endId: 'fashion', steps: 6, routeZh: '由 🍔 美食廣場橫過走廊行 6 格到 👗 時裝店', routeEn: 'from Food Court 🍔 to Fashion 👗 (6 units)' }
+      ],
+      scalePairs: [
+        { a: 'cinema', b: 'super', cm: 6 },
+        { a: 'food', b: 'fashion', cm: 6 },
+        { a: 'cinema', b: 'food', cm: 3 },
+        { a: 'super', b: 'fashion', cm: 3 },
+        { a: 'toy', b: 'entrance', cm: 2 },
+        { a: 'cafe', b: 'book', cm: 7 }
+      ]
+    },
+
+    school: {
+      titleZh: '學校平面圖',
+      titleEn: 'school floor plan',
+      legendTitle: '🏫 校園指南 Directory',
+      scaleUnit: 15,
+      walkCls: 'arch-corridor',
+      walkways: [
+        { r: 2, c: 0, rs: 1, cs: 8 },
+        { r: 0, c: 2, rs: 6, cs: 1 },
+        { r: 0, c: 5, rs: 6, cs: 1 },
+        { r: 4, c: 3, rs: 1, cs: 2 }
+      ],
+      rooms: [
+        { id: 'hall', icon: '🎭', zh: '大禮堂', en: 'Main Hall', r: 0, c: 0, rs: 2, cs: 2, ar: 0.5, ac: 0.5, cls: 'room-anchor', lg: true },
+        { id: 'court', icon: '🏀', zh: '籃球場', en: 'Court', r: 0, c: 3, rs: 2, cs: 2, ar: 0.5, ac: 3.5, cls: 'room-garden', lg: true },
+        { id: 'lib', icon: '📚', zh: '圖書館', en: 'Library', r: 0, c: 6, rs: 2, cs: 2, ar: 0.5, ac: 6.5, cls: 'room-anchor', lg: true },
+        { id: 'music', icon: '🎵', zh: '音樂室', en: 'Music Room', r: 3, c: 0, rs: 2, cs: 2, ar: 3.5, ac: 0.5, cls: 'room-shop', lg: true },
+        { id: 'tuck', icon: '🥪', zh: '小賣部', en: 'Tuck Shop', r: 5, c: 0, rs: 1, cs: 2, ar: 5.0, ac: 0.5, cls: 'room-atrium' },
+        { id: 'staff', icon: '👩‍🏫', zh: '教員室', en: 'Staff Room', r: 3, c: 3, rs: 1, cs: 2, ar: 3.0, ac: 3.5, cls: 'room-shop' },
+        { id: 'gate', icon: '🏫', zh: '學校正門', en: 'School Gate', r: 5, c: 3, rs: 1, cs: 2, ar: 5.0, ac: 3.5, cls: 'room-gate' },
+        { id: 'comp', icon: '💻', zh: '電腦室', en: 'IT Room', r: 3, c: 6, rs: 2, cs: 2, ar: 3.5, ac: 6.5, cls: 'room-shop', lg: true },
+        { id: 'med', icon: '🩺', zh: '醫療室', en: 'First Aid', r: 5, c: 6, rs: 1, cs: 2, ar: 5.0, ac: 6.5, cls: 'room-fac' }
+      ],
+      navMissions: [
+        { startId: 'court', targetId: 'hall', d1: '西', s1: 3, d2: null, s2: 0 },
+        { startId: 'court', targetId: 'lib', d1: '東', s1: 3, d2: null, s2: 0 },
+        { startId: 'court', targetId: 'music', d1: '南', s1: 3, d2: '西', s2: 3 },
+        { startId: 'court', targetId: 'comp', d1: '南', s1: 3, d2: '東', s2: 3 },
+        { startId: 'staff', targetId: 'gate', d1: '南', s1: 2, d2: null, s2: 0 },
+        { startId: 'staff', targetId: 'hall', d1: '北', s1: 2, d2: '西', s2: 3 },
+        { startId: 'staff', targetId: 'lib', d1: '北', s1: 2, d2: '東', s2: 3 }
+      ],
+      routes: [
+        { startId: 'hall', endId: 'lib', steps: 6, routeZh: '由 🎭 大禮堂經走廊行 6 格到 📚 圖書館', routeEn: 'from Main Hall 🎭 to Library 📚 (6 units)' },
+        { startId: 'music', endId: 'comp', steps: 6, routeZh: '由 🎵 音樂室橫過走廊行 6 格到 💻 電腦室', routeEn: 'from Music Room 🎵 to IT Room 💻 (6 units)' },
+        { startId: 'court', endId: 'gate', steps: 4, routeZh: '由 🏀 籃球場向南行 4 格到 🏫 學校正門', routeEn: 'from Court 🏀 to School Gate 🏫 (4 units)' },
+        { startId: 'tuck', endId: 'med', steps: 6, routeZh: '由 🥪 小賣部橫過走廊行 6 格到 🩺 醫療室', routeEn: 'from Tuck Shop 🥪 to First Aid 🩺 (6 units)' }
+      ],
+      scalePairs: [
+        { a: 'hall', b: 'lib', cm: 6 },
+        { a: 'music', b: 'comp', cm: 6 },
+        { a: 'hall', b: 'music', cm: 3 },
+        { a: 'lib', b: 'comp', cm: 3 },
+        { a: 'tuck', b: 'med', cm: 6 }
+      ]
+    },
+
+    community: {
+      titleZh: '社區街道圖',
+      titleEn: 'community street map',
+      legendTitle: '🗺️ 街道圖例 Legend',
+      scaleUnit: 100,
+      walkCls: 'arch-road',
+      walkways: [
+        { r: 2, c: 0, rs: 1, cs: 8 },
+        { r: 0, c: 2, rs: 6, cs: 1 },
+        { r: 0, c: 5, rs: 6, cs: 1 },
+        { r: 4, c: 3, rs: 1, cs: 2 }
+      ],
+      rooms: [
+        { id: 'hosp', icon: '🏥', zh: '醫院', en: 'Hospital', r: 0, c: 0, rs: 2, cs: 2, ar: 0.5, ac: 0.5, cls: 'room-anchor', lg: true },
+        { id: 'park', icon: '🌳', zh: '中央公園', en: 'Central Park', r: 0, c: 3, rs: 2, cs: 2, ar: 0.5, ac: 3.5, cls: 'room-garden', lg: true },
+        { id: 'mall', icon: '🏬', zh: '購物商場', en: 'Mall', r: 0, c: 6, rs: 2, cs: 2, ar: 0.5, ac: 6.5, cls: 'room-anchor', lg: true },
+        { id: 'school', icon: '🏫', zh: '小學', en: 'School', r: 3, c: 0, rs: 2, cs: 2, ar: 3.5, ac: 0.5, cls: 'room-shop', lg: true },
+        { id: 'post', icon: '📮', zh: '郵政局', en: 'Post Office', r: 5, c: 0, rs: 1, cs: 2, ar: 5.0, ac: 0.5, cls: 'room-fac' },
+        { id: 'lib', icon: '📚', zh: '圖書館', en: 'Library', r: 3, c: 3, rs: 1, cs: 2, ar: 3.0, ac: 3.5, cls: 'room-shop' },
+        { id: 'mtr', icon: '🚇', zh: '港鐵站', en: 'MTR Station', r: 5, c: 3, rs: 1, cs: 2, ar: 5.0, ac: 3.5, cls: 'room-gate' },
+        { id: 'market', icon: '🏪', zh: '街市', en: 'Market', r: 3, c: 6, rs: 2, cs: 2, ar: 3.5, ac: 6.5, cls: 'room-atrium', lg: true },
+        { id: 'fire', icon: '🚒', zh: '消防局', en: 'Fire Station', r: 5, c: 6, rs: 1, cs: 2, ar: 5.0, ac: 6.5, cls: 'room-fac' }
+      ],
+      navMissions: [
+        { startId: 'park', targetId: 'hosp', d1: '西', s1: 3, d2: null, s2: 0 },
+        { startId: 'park', targetId: 'mall', d1: '東', s1: 3, d2: null, s2: 0 },
+        { startId: 'park', targetId: 'school', d1: '南', s1: 3, d2: '西', s2: 3 },
+        { startId: 'park', targetId: 'market', d1: '南', s1: 3, d2: '東', s2: 3 },
+        { startId: 'lib', targetId: 'mtr', d1: '南', s1: 2, d2: null, s2: 0 },
+        { startId: 'lib', targetId: 'hosp', d1: '北', s1: 2, d2: '西', s2: 3 },
+        { startId: 'lib', targetId: 'mall', d1: '北', s1: 2, d2: '東', s2: 3 }
+      ],
+      routes: [
+        { startId: 'hosp', endId: 'mall', steps: 6, routeZh: '由 🏥 醫院沿大街行 6 格到 🏬 購物商場', routeEn: 'from Hospital 🏥 to Mall 🏬 (6 units)' },
+        { startId: 'school', endId: 'market', steps: 6, routeZh: '由 🏫 小學橫過馬路行 6 格到 🏪 街市', routeEn: 'from School 🏫 to Market 🏪 (6 units)' },
+        { startId: 'park', endId: 'mtr', steps: 4, routeZh: '由 🌳 中央公園向南行 4 格到 🚇 港鐵站', routeEn: 'from Central Park 🌳 to MTR Station 🚇 (4 units)' },
+        { startId: 'post', endId: 'fire', steps: 6, routeZh: '由 📮 郵政局橫過馬路行 6 格到 🚒 消防局', routeEn: 'from Post Office 📮 to Fire Station 🚒 (6 units)' }
+      ],
+      scalePairs: [
+        { a: 'hosp', b: 'mall', cm: 6 },
+        { a: 'school', b: 'market', cm: 6 },
+        { a: 'hosp', b: 'school', cm: 3 },
+        { a: 'mall', b: 'market', cm: 3 },
+        { a: 'post', b: 'fire', cm: 6 }
+      ]
+    },
+
+    zoo: {
+      titleZh: '動物園平面圖',
+      titleEn: 'zoo floor plan',
+      legendTitle: '🦁 園區指南 Directory',
+      scaleUnit: 30,
+      walkCls: 'arch-path',
+      walkways: [
+        { r: 2, c: 0, rs: 1, cs: 8 },
+        { r: 0, c: 2, rs: 6, cs: 1 },
+        { r: 0, c: 5, rs: 6, cs: 1 },
+        { r: 4, c: 3, rs: 1, cs: 2 }
+      ],
+      rooms: [
+        { id: 'lion', icon: '🦁', zh: '獅子谷', en: 'Lion Valley', r: 0, c: 0, rs: 2, cs: 2, ar: 0.5, ac: 0.5, cls: 'room-atrium', lg: true },
+        { id: 'panda', icon: '🐼', zh: '熊貓館', en: 'Panda House', r: 0, c: 3, rs: 2, cs: 2, ar: 0.5, ac: 3.5, cls: 'room-garden', lg: true },
+        { id: 'giraffe', icon: '🦒', zh: '長頸鹿園', en: 'Giraffe Park', r: 0, c: 6, rs: 2, cs: 2, ar: 0.5, ac: 6.5, cls: 'room-atrium', lg: true },
+        { id: 'elephant', icon: '🐘', zh: '大象園', en: 'Elephant Zone', r: 3, c: 0, rs: 2, cs: 2, ar: 3.5, ac: 0.5, cls: 'room-shop', lg: true },
+        { id: 'cafe', icon: '🍹', zh: '小食亭', en: 'Snack Bar', r: 5, c: 0, rs: 1, cs: 2, ar: 5.0, ac: 0.5, cls: 'room-fac' },
+        { id: 'fountain', icon: '⛲', zh: '噴水池', en: 'Fountain', r: 3, c: 3, rs: 1, cs: 2, ar: 3.0, ac: 3.5, cls: 'room-fac' },
+        { id: 'gate', icon: '🎫', zh: '動物園入口', en: 'Zoo Gate', r: 5, c: 3, rs: 1, cs: 2, ar: 5.0, ac: 3.5, cls: 'room-gate' },
+        { id: 'aqua', icon: '🐠', zh: '水族館', en: 'Aquarium', r: 3, c: 6, rs: 2, cs: 2, ar: 3.5, ac: 6.5, cls: 'room-anchor', lg: true },
+        { id: 'gift', icon: '🎁', zh: '紀念品店', en: 'Gift Shop', r: 5, c: 6, rs: 1, cs: 2, ar: 5.0, ac: 6.5, cls: 'room-shop' }
+      ],
+      navMissions: [
+        { startId: 'panda', targetId: 'lion', d1: '西', s1: 3, d2: null, s2: 0 },
+        { startId: 'panda', targetId: 'giraffe', d1: '東', s1: 3, d2: null, s2: 0 },
+        { startId: 'panda', targetId: 'elephant', d1: '南', s1: 3, d2: '西', s2: 3 },
+        { startId: 'panda', targetId: 'aqua', d1: '南', s1: 3, d2: '東', s2: 3 },
+        { startId: 'fountain', targetId: 'gate', d1: '南', s1: 2, d2: null, s2: 0 },
+        { startId: 'fountain', targetId: 'lion', d1: '北', s1: 2, d2: '西', s2: 3 },
+        { startId: 'fountain', targetId: 'giraffe', d1: '北', s1: 2, d2: '東', s2: 3 }
+      ],
+      routes: [
+        { startId: 'lion', endId: 'giraffe', steps: 6, routeZh: '由 🦁 獅子谷經步道行 6 格到 🦒 長頸鹿園', routeEn: 'from Lion Valley 🦁 to Giraffe Park 🦒 (6 units)' },
+        { startId: 'elephant', endId: 'aqua', steps: 6, routeZh: '由 🐘 大象園橫過步道行 6 格到 🐠 水族館', routeEn: 'from Elephant Zone 🐘 to Aquarium 🐠 (6 units)' },
+        { startId: 'panda', endId: 'gate', steps: 4, routeZh: '由 🐼 熊貓館向南行 4 格到 🎫 動物園入口', routeEn: 'from Panda House 🐼 to Zoo Gate 🎫 (4 units)' },
+        { startId: 'cafe', endId: 'gift', steps: 6, routeZh: '由 🍹 小食亭橫過步道行 6 格到 🎁 紀念品店', routeEn: 'from Snack Bar 🍹 to Gift Shop 🎁 (6 units)' }
+      ],
+      scalePairs: [
+        { a: 'lion', b: 'giraffe', cm: 6 },
+        { a: 'elephant', b: 'aqua', cm: 6 },
+        { a: 'lion', b: 'elephant', cm: 3 },
+        { a: 'giraffe', b: 'aqua', cm: 3 },
+        { a: 'cafe', b: 'gift', cm: 6 }
+      ]
+    },
+
+    museum: {
+      titleZh: '博物館平面圖',
+      titleEn: 'museum floor plan',
+      legendTitle: '🏛️ 展館指南 Directory',
+      scaleUnit: 25,
+      walkCls: 'arch-corridor',
+      walkways: [
+        { r: 2, c: 0, rs: 1, cs: 8 },
+        { r: 0, c: 2, rs: 6, cs: 1 },
+        { r: 0, c: 5, rs: 6, cs: 1 },
+        { r: 4, c: 3, rs: 1, cs: 2 }
+      ],
+      rooms: [
+        { id: 'dino', icon: '🦕', zh: '恐龍展廳', en: 'Dino Hall', r: 0, c: 0, rs: 2, cs: 2, ar: 0.5, ac: 0.5, cls: 'room-garden', lg: true },
+        { id: 'space', icon: '🚀', zh: '太空展廳', en: 'Space Hall', r: 0, c: 3, rs: 2, cs: 2, ar: 0.5, ac: 3.5, cls: 'room-anchor', lg: true },
+        { id: 'tech', icon: '🤖', zh: '科技展廳', en: 'Tech Hall', r: 0, c: 6, rs: 2, cs: 2, ar: 0.5, ac: 6.5, cls: 'room-anchor', lg: true },
+        { id: 'art', icon: '🎨', zh: '藝術畫廊', en: 'Art Gallery', r: 3, c: 0, rs: 2, cs: 2, ar: 3.5, ac: 0.5, cls: 'room-shop', lg: true },
+        { id: 'cafe', icon: '☕', zh: '博物館咖啡', en: 'Café', r: 5, c: 0, rs: 1, cs: 2, ar: 5.0, ac: 0.5, cls: 'room-fac' },
+        { id: 'lobby', icon: '🏛️', zh: '中央大堂', en: 'Main Lobby', r: 3, c: 3, rs: 1, cs: 2, ar: 3.0, ac: 3.5, cls: 'room-atrium' },
+        { id: 'info', icon: 'ℹ️', zh: '正門詢問處', en: 'Entrance', r: 5, c: 3, rs: 1, cs: 2, ar: 5.0, ac: 3.5, cls: 'room-gate' },
+        { id: 'relic', icon: '🏺', zh: '古物展廳', en: 'History Hall', r: 3, c: 6, rs: 2, cs: 2, ar: 3.5, ac: 6.5, cls: 'room-shop', lg: true },
+        { id: 'theatre', icon: '📽️', zh: '演講廳', en: 'Auditorium', r: 5, c: 6, rs: 1, cs: 2, ar: 5.0, ac: 6.5, cls: 'room-fac' }
+      ],
+      navMissions: [
+        { startId: 'space', targetId: 'dino', d1: '西', s1: 3, d2: null, s2: 0 },
+        { startId: 'space', targetId: 'tech', d1: '東', s1: 3, d2: null, s2: 0 },
+        { startId: 'space', targetId: 'art', d1: '南', s1: 3, d2: '西', s2: 3 },
+        { startId: 'space', targetId: 'relic', d1: '南', s1: 3, d2: '東', s2: 3 },
+        { startId: 'lobby', targetId: 'info', d1: '南', s1: 2, d2: null, s2: 0 },
+        { startId: 'lobby', targetId: 'dino', d1: '北', s1: 2, d2: '西', s2: 3 },
+        { startId: 'lobby', targetId: 'tech', d1: '北', s1: 2, d2: '東', s2: 3 }
+      ],
+      routes: [
+        { startId: 'dino', endId: 'tech', steps: 6, routeZh: '由 🦕 恐龍展廳經展廊行 6 格到 🤖 科技展廳', routeEn: 'from Dino Hall 🦕 to Tech Hall 🤖 (6 units)' },
+        { startId: 'art', endId: 'relic', steps: 6, routeZh: '由 🎨 藝術畫廊橫過展廊行 6 格到 🏺 古物展廳', routeEn: 'from Art Gallery 🎨 to History Hall 🏺 (6 units)' },
+        { startId: 'space', endId: 'info', steps: 4, routeZh: '由 🚀 太空展廳向南行 4 格到 ℹ️ 正門詢問處', routeEn: 'from Space Hall 🚀 to Entrance ℹ️ (4 units)' },
+        { startId: 'cafe', endId: 'theatre', steps: 6, routeZh: '由 ☕ 博物館咖啡橫過展廊行 6 格到 📽️ 演講廳', routeEn: 'from Café ☕ to Auditorium 📽️ (6 units)' }
+      ],
+      scalePairs: [
+        { a: 'dino', b: 'tech', cm: 6 },
+        { a: 'art', b: 'relic', cm: 6 },
+        { a: 'dino', b: 'art', cm: 3 },
+        { a: 'tech', b: 'relic', cm: 3 },
+        { a: 'cafe', b: 'theatre', cm: 6 }
+      ]
+    }
+  };
+
+  const THEME_KEYS = Object.keys(REALISTIC_FLOOR_PLANS);
+
+  function buildRealisticArchFloorPlan(themeKey, { startId = null, interactiveIds = [] } = {}) {
+    const theme = REALISTIC_FLOOR_PLANS[themeKey];
+    let html = `<div class="arch-floorplan">`;
+
+    theme.walkways.forEach(w => {
+      const style = `grid-row: ${w.r + 1} / span ${w.rs}; grid-column: ${w.c + 1} / span ${w.cs};`;
+      html += `<div class="${theme.walkCls}" style="${style}"></div>`;
+    });
+
+    theme.rooms.forEach(rm => {
+      const style = `grid-row: ${rm.r + 1} / span ${rm.rs}; grid-column: ${rm.c + 1} / span ${rm.cs};`;
+      const isStart = rm.id === startId;
+      const isClick = interactiveIds.includes(rm.id);
+      const clickAttr = isClick ? `onclick="handleGridCellClick('${rm.id}')"` : '';
+      html += `
+        <div class="arch-room ${rm.cls} ${isStart ? 'start-cell' : ''} ${isClick ? 'clickable-cell' : ''}"
+             id="fp_${rm.id}" style="${style}" ${clickAttr}>
+          <span class="room-icon ${rm.lg ? 'lg' : ''}">${rm.icon}</span>
+          <span class="room-name">${rm.zh}</span>
+        </div>
+      `;
+    });
+
+    html += `</div>`;
+    return { html, places: theme.rooms, theme };
+  }
+
+  function shuffle(arr) { return [...arr].sort(() => Math.random() - 0.5); }
+
+  // Anti-repetition selector: checks BOTH full round history (usedQKeysInRound) AND avoids consecutive identical answers!
+  function getNextNonRepeatingQ(pool, keyFn, ansFn = null) {
+    let unseen = pool.filter(q => !usedQKeysInRound.has(keyFn(q)));
+    if (unseen.length === 0) {
+      // Fallback if pool is smaller than needed: at least avoid the immediately preceding question
+      unseen = pool.filter(q => keyFn(q) !== lastQKey);
+      if (unseen.length === 0) unseen = pool;
+    }
+
+    let chosen = null;
+    if (ansFn && lastAnsVal) {
+      const diffAns = unseen.filter(q => ansFn(q) !== lastAnsVal);
+      chosen = shuffle(diffAns.length > 0 ? diffAns : unseen)[0];
+    } else {
+      chosen = shuffle(unseen)[0];
+    }
+
+    const chosenKey = keyFn(chosen);
+    lastQKey = chosenKey;
+    usedQKeysInRound.add(chosenKey);
+    if (ansFn) lastAnsVal = ansFn(chosen);
+    return chosen;
+  }
+
+  function changeStage(val) {
+    currentStage = parseInt(val);
+    resetStageMetrics();
+    initQuestion();
+  }
+
+  function retryCurrentStage() {
+    resetStageMetrics();
+    initQuestion();
+  }
+
+  function updateDots() {
+    for (let i = 1; i <= TOTAL_Q; i++) {
+      const dot = document.getElementById(`dot-${i}`);
+      dot.className = 'progress-dot';
+      if (i - 1 < qIndex) {
+        dot.classList.add(questionResults[i - 1] ? 'completed' : 'had-wrong');
+      } else if (i - 1 === qIndex) {
+        dot.classList.add('active');
+      }
+    }
+  }
+
+  function polarToCartesian(cx, cy, r, deg) {
+    const rad = (deg - 90) * Math.PI / 180;
+    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+  }
+
+  function buildSectorPath(cx, cy, r, startDeg, turnDeg, clockwise = true) {
+    if (turnDeg <= 0) return '';
+    const endDeg = clockwise ? (startDeg + turnDeg) % 360 : (startDeg - turnDeg + 360) % 360;
+    const p1 = polarToCartesian(cx, cy, r, startDeg);
+    const p2 = polarToCartesian(cx, cy, r, endDeg);
+    const largeArc = turnDeg > 180 ? 1 : 0;
+    const sweep = clockwise ? 1 : 0;
+    return `M ${cx} ${cy} L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${r} ${r} 0 ${largeArc} ${sweep} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)} Z`;
+  }
+
+  function renderCompassSVG({
+    startDeg = null,
+    turnDeg = 0,
+    clockwise = true,
+    showDegrees = false,
+    targetDeg = null,
+    revealed = false,
+    labelMode = 'all8',
+    showSector = true,
+    showStartArrow = true
+  }) {
+    const cx = 120, cy = 120, r = 76;
+    let sectorHtml = '';
+    if (startDeg !== null && turnDeg > 0 && (showSector || revealed)) {
+      const pathD = buildSectorPath(cx, cy, r, startDeg, turnDeg, clockwise);
+      const fillCol = revealed ? 'rgba(34, 197, 94, 0.35)' : 'rgba(59, 130, 246, 0.22)';
+      const strokeCol = revealed ? '#16a34a' : '#2563eb';
+      sectorHtml = `<path d="${pathD}" fill="${fillCol}" stroke="${strokeCol}" stroke-width="2.5" />`;
+    }
+
+    let raysHtml = '';
+    let labelsHtml = '';
+    DIRS_8.forEach(d => {
+      const pOuter = polarToCartesian(cx, cy, r, d.deg);
+      const pLabel = polarToCartesian(cx, cy, r + 23, d.deg);
+      const isStart = showStartArrow && (d.deg === startDeg);
+      const isTarget = revealed && d.deg === targetDeg;
+
+      raysHtml += `<line x1="${cx}" y1="${cy}" x2="${pOuter.x.toFixed(1)}" y2="${pOuter.y.toFixed(1)}" 
+        stroke="${isTarget ? '#16a34a' : (isStart ? '#dc2626' : '#cbd5e1')}" 
+        stroke-width="${isTarget || isStart ? 3.5 : 1.5}" stroke-dasharray="${isTarget || isStart ? '' : '3,3'}" />`;
+
+      let isLabelVisible = revealed;
+      if (!isLabelVisible) {
+        if (labelMode === 'all8') isLabelVisible = true;
+        else if (labelMode === 'cardinal4') isLabelVisible = (d.deg % 90 === 0);
+        else if (labelMode === 'northOnly') isLabelVisible = (d.deg === 0);
+      }
+
+      if (isLabelVisible) {
+        const labelText = showDegrees ? `${d.zh} (${d.deg}°)` : `${d.zh} ${d.shortEn}`;
+        const bgFill = isTarget ? '#dcfce7' : (d.deg === 0 ? '#fee2e2' : '#ffffff');
+        const txtColor = isTarget ? '#15803d' : (d.deg === 0 ? '#b91c1c' : '#1e293b');
+        const borderCol = isTarget ? '#16a34a' : (d.deg === 0 ? '#ef4444' : '#94a3b8');
+
+        labelsHtml += `
+          <g transform="translate(${pLabel.x.toFixed(1)}, ${pLabel.y.toFixed(1)})">
+            <rect x="-32" y="-11" width="64" height="22" rx="6" fill="${bgFill}" stroke="${borderCol}" stroke-width="1.8" />
+            <text x="0" y="4" text-anchor="middle" font-size="10.5" font-weight="bold" fill="${txtColor}">${labelText}</text>
+          </g>
+        `;
+      } else {
+        labelsHtml += `<circle cx="${pOuter.x.toFixed(1)}" cy="${pOuter.y.toFixed(1)}" r="3.5" fill="#94a3b8" />`;
+      }
+    });
+
+    const showArrow = revealed || (startDeg !== null && showStartArrow);
+    const arrowDeg = revealed && targetDeg !== null ? targetDeg : (startDeg || 0);
+    const arrowHtml = showArrow ? `
+      <g transform="translate(${cx}, ${cy}) rotate(${arrowDeg})" style="transition: transform 0.5s ease;">
+        <polygon points="0,-56 8,-17 0,-24 -8,-17" fill="${revealed ? '#16a34a' : '#ef4444'}" />
+        <circle cx="0" cy="0" r="6.5" fill="#1e293b" />
+      </g>
+    ` : `<circle cx="${cx}" cy="${cy}" r="8" fill="#2563eb" />`;
+
+    return `
+      <svg viewBox="0 0 240 240" style="width: 222px; height: 222px; overflow: visible;">
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="#f8fafc" stroke="#64748b" stroke-width="2.5" />
+        ${sectorHtml}
+        ${raysHtml}
+        ${labelsHtml}
+        ${arrowHtml}
+      </svg>
+    `;
+  }
+
+  function stepDirection(startZh, steps, clockwise) {
+    const startIdx = DIRS_8.findIndex(d => d.zh === startZh);
+    const delta = clockwise ? steps : -steps;
+    const endIdx = (startIdx + delta + 16) % 8;
+    return DIRS_8[endIdx].zh;
+  }
+
+  function initQuestion() {
+    isAnswerLocked = false;
+    currentQHadWrong = false;
+    document.getElementById('stageSelect').value = currentStage;
+    document.getElementById('markingModal').classList.add('hidden');
+    document.getElementById('stageCard').className = 'stage-card';
+    document.getElementById('feedback').innerText = '';
+    updateDots();
+
+    const visualCanvas = document.getElementById('visualCanvas');
+    const optionsFlex = document.getElementById('optionsFlex');
+    let zhText = '', enText = '';
+
+    const diffLevel = qIndex < 2 ? 1 : (qIndex < 5 ? 2 : (qIndex < 8 ? 3 : 4));
+    const themeKey = THEME_KEYS[(qIndex + Math.floor(Math.random() * 2)) % THEME_KEYS.length];
+
+    // ==========================================
+    // STAGE 1: 八方位與方位圈 (Expanded 32+ unique combos per difficulty)
+    // ==========================================
+    if (currentStage === 1) {
+      let pool = [];
+      let labelMode = 'all8';
+      if (diffLevel === 1) {
+        labelMode = 'all8';
+        DIRS_8.forEach(d => {
+          pool.push({ start: d.zh, cw: true, steps: 1, key: `s1_l1_${d.zh}_cw1` });
+          pool.push({ start: d.zh, cw: true, steps: 2, key: `s1_l1_${d.zh}_cw2` });
+        });
+      } else if (diffLevel === 2) {
+        labelMode = 'all8';
+        DIRS_8.forEach(d => {
+          pool.push({ start: d.zh, cw: false, steps: 1, key: `s1_l2_${d.zh}_acw1` });
+          pool.push({ start: d.zh, cw: false, steps: 2, key: `s1_l2_${d.zh}_acw2` });
+        });
+      } else if (diffLevel === 3) {
+        labelMode = 'cardinal4';
+        DIRS_8.forEach(d => {
+          pool.push({ start: d.zh, cw: true, steps: 2, key: `s1_l3_${d.zh}_cw2` });
+          pool.push({ start: d.zh, cw: false, steps: 2, key: `s1_l3_${d.zh}_acw2` });
+          pool.push({ start: d.zh, cw: true, steps: 3, key: `s1_l3_${d.zh}_cw3` });
+        });
+      } else {
+        labelMode = 'northOnly';
+        DIRS_8.forEach(d => {
+          pool.push({ start: d.zh, cw: true, steps: 3, key: `s1_l4_${d.zh}_cw3` });
+          pool.push({ start: d.zh, cw: false, steps: 3, key: `s1_l4_${d.zh}_acw3` });
+          pool.push({ start: d.zh, cw: true, steps: 5, key: `s1_l4_${d.zh}_cw5` });
+        });
+      }
+
+      const chosen = getNextNonRepeatingQ(
+        pool,
+        q => q.key,
+        q => stepDirection(q.start, q.steps, q.cw)
+      );
+      const ansZh = stepDirection(chosen.start, chosen.steps, chosen.cw);
+      const startObj = DIRS_8.find(d => d.zh === chosen.start);
+      const ansObj = DIRS_8.find(d => d.zh === ansZh);
+      const dirZh = chosen.cw ? '順時針' : '逆時針';
+      const dirEn = chosen.cw ? 'clockwise' : 'anticlockwise';
+
+      currentQ = {
+        correctVal: ansZh,
+        startDeg: startObj.deg,
+        targetDeg: ansObj.deg,
+        turnDeg: chosen.steps * 45,
+        clockwise: chosen.cw,
+        labelMode,
+        showSector: false,
+        showStartArrow: true
+      };
+
+      zhText = `由 <span class="kw-highlight">${startObj.zh}</span> 開始，<span class="kw-highlight">${dirZh}</span>數 ${chosen.steps} 格，是哪個方位？`;
+      enText = `Start from <span class="kw-highlight">${startObj.en}</span> and count ${chosen.steps} step(s) <span class="kw-highlight">${dirEn}</span>. Which direction is it?`;
+      cantoneseVoiceText = `由${startObj.zh}開始，${dirZh}數${chosen.steps}格，係邊個方位？`;
+
+      visualCanvas.innerHTML = renderCompassSVG({ startDeg: startObj.deg, turnDeg: 0, labelMode, showSector: false, showStartArrow: true });
+      const distractors = shuffle(DIRS_8.filter(d => d.zh !== ansZh && d.zh !== chosen.start)).slice(0, 3);
+      const choices = shuffle([ansObj, ...distractors]);
+      optionsFlex.innerHTML = choices.map(c => `
+        <button class="option-btn" onclick="handleBtnAnswer('${c.zh}', this)">🧭 ${c.zh} / ${c.en}</button>
+      `).join('');
+    }
+
+    // ==========================================
+    // STAGE 2: 相反方向與旋轉 (Expanded all 8 directions x multiple turns)
+    // ==========================================
+    else if (currentStage === 2) {
+      let pool = [];
+      let labelMode = 'all8';
+      let showStartArrow = true;
+
+      if (diffLevel === 1) {
+        labelMode = 'all8';
+        DIRS_8.forEach(d => {
+          pool.push({ start: d.zh, deg: 180, cw: true, actZh: '向後轉 (180°)', actEn: 'turn around (180°)', key: `s2_l1_${d.zh}_180` });
+        });
+      } else if (diffLevel === 2) {
+        labelMode = 'cardinal4';
+        DIRS_8.forEach(d => {
+          pool.push({ start: d.zh, deg: 90, cw: true, actZh: '順時針轉 90°', actEn: 'turn 90° clockwise', key: `s2_l2_${d.zh}_90cw` });
+          pool.push({ start: d.zh, deg: 90, cw: false, actZh: '逆時針轉 90°', actEn: 'turn 90° anticlockwise', key: `s2_l2_${d.zh}_90acw` });
+        });
+      } else if (diffLevel === 3) {
+        labelMode = 'northOnly';
+        DIRS_8.forEach(d => {
+          pool.push({ start: d.zh, deg: 135, cw: true, actZh: '順時針轉 135°', actEn: 'turn 135° clockwise', key: `s2_l3_${d.zh}_135cw` });
+          pool.push({ start: d.zh, deg: 135, cw: false, actZh: '逆時針轉 135°', actEn: 'turn 135° anticlockwise', key: `s2_l3_${d.zh}_135acw` });
+        });
+      } else {
+        labelMode = 'northOnly';
+        showStartArrow = false;
+        DIRS_8.forEach(d => {
+          pool.push({ start: d.zh, deg: 135, cw: false, actZh: '逆時針轉 135°', actEn: 'turn 135° anticlockwise', key: `s2_l4_${d.zh}_135acw` });
+          pool.push({ start: d.zh, deg: 90, cw: false, actZh: '逆時針轉 90°', actEn: 'turn 90° anticlockwise', key: `s2_l4_${d.zh}_90acw` });
+          pool.push({ start: d.zh, deg: 180, cw: true, actZh: '向後轉 (180°)', actEn: 'turn around (180°)', key: `s2_l4_${d.zh}_180` });
+        });
+      }
+
+      const chosen = getNextNonRepeatingQ(
+        pool,
+        q => q.key,
+        q => stepDirection(q.start, q.deg / 45, q.cw)
+      );
+      const ansZh = stepDirection(chosen.start, chosen.deg / 45, chosen.cw);
+      const startObj = DIRS_8.find(d => d.zh === chosen.start);
+      const ansObj = DIRS_8.find(d => d.zh === ansZh);
+
+      currentQ = {
+        correctVal: ansZh,
+        startDeg: startObj.deg,
+        targetDeg: ansObj.deg,
+        turnDeg: chosen.deg,
+        clockwise: chosen.cw,
+        labelMode,
+        showSector: false,
+        showStartArrow
+      };
+
+      zhText = `你現在面向 <span class="kw-highlight">${startObj.zh}</span>，如果 <span class="kw-highlight">${chosen.actZh}</span>，會面向哪一方？`;
+      enText = `You are facing <span class="kw-highlight">${startObj.en}</span>. If you <span class="kw-highlight">${chosen.actEn}</span>, which direction will you face?`;
+      cantoneseVoiceText = `你依家面向${startObj.zh}，如果${chosen.actZh.replace(/\(.*?\)/g, '')}，會面向邊一方？`;
+
+      visualCanvas.innerHTML = renderCompassSVG({ startDeg: startObj.deg, turnDeg: 0, labelMode, showSector: false, showStartArrow });
+      const distractors = shuffle(DIRS_8.filter(d => d.zh !== ansZh && d.zh !== chosen.start)).slice(0, 3);
+      const choices = shuffle([ansObj, ...distractors]);
+      optionsFlex.innerHTML = choices.map(c => `
+        <button class="option-btn" onclick="handleBtnAnswer('${c.zh}', this)">🧭 ${c.zh} / ${c.en}</button>
+      `).join('');
+    }
+
+    // ==========================================
+    // STAGE 3: 方位與角度 (Expanded all 7 angles & multi-start rotations)
+    // ==========================================
+    else if (currentStage === 3) {
+      let pool = [];
+      let labelMode = 'all8';
+      let showSector = true;
+      let showStartArrow = true;
+
+      if (diffLevel === 1) {
+        labelMode = 'all8';
+        showSector = true;
+        [45, 90, 135, 180, 225, 270, 315].forEach(deg => {
+          const dObj = DIRS_8.find(x => x.deg === deg);
+          pool.push({ mode: 'degToDir', start: '北', deg, ans: dObj.zh, key: `s3_l1_d2dir_${deg}` });
+          pool.push({ mode: 'dirToDeg', start: '北', dir: dObj.zh, ans: `${deg}°`, key: `s3_l1_dir2d_${deg}` });
+        });
+      } else if (diffLevel === 2) {
+        labelMode = 'cardinal4';
+        showSector = false;
+        [45, 90, 135, 180, 225, 270, 315].forEach(deg => {
+          const dObj = DIRS_8.find(x => x.deg === deg);
+          pool.push({ mode: 'degToDir', start: '北', deg, ans: dObj.zh, key: `s3_l2_d2dir_${deg}` });
+          pool.push({ mode: 'dirToDeg', start: '北', dir: dObj.zh, ans: `${deg}°`, key: `s3_l2_dir2d_${deg}` });
+        });
+      } else if (diffLevel === 3) {
+        labelMode = 'northOnly';
+        showSector = false;
+        [45, 90, 135, 180, 225, 270, 315].forEach(deg => {
+          const dObj = DIRS_8.find(x => x.deg === deg);
+          pool.push({ mode: 'degToDir', start: '北', deg, ans: dObj.zh, key: `s3_l3_d2dir_${deg}` });
+          pool.push({ mode: 'dirToDeg', start: '北', dir: dObj.zh, ans: `${deg}°`, key: `s3_l3_dir2d_${deg}` });
+        });
+      } else {
+        labelMode = 'northOnly';
+        showSector = false;
+        showStartArrow = false;
+        DIRS_8.filter(d => d.zh !== '北').forEach(s => {
+          [45, 90, 135, 180].forEach(deg => {
+            const ansZh = stepDirection(s.zh, deg / 45, true);
+            pool.push({ mode: 'turnFromStart', start: s.zh, deg, ans: ansZh, key: `s3_l4_${s.zh}_${deg}` });
+          });
+        });
+      }
+
+      const chosen = getNextNonRepeatingQ(
+        pool,
+        q => q.key,
+        q => q.ans
+      );
+
+      if (chosen.mode === 'degToDir' || chosen.mode === 'turnFromStart') {
+        const startObj = DIRS_8.find(d => d.zh === chosen.start);
+        const ansObj = DIRS_8.find(d => d.zh === chosen.ans);
+        currentQ = {
+          correctVal: chosen.ans,
+          startDeg: startObj.deg,
+          targetDeg: ansObj.deg,
+          turnDeg: chosen.deg,
+          clockwise: true,
+          labelMode,
+          showSector,
+          showStartArrow
+        };
+
+        const startLabelZh = chosen.start === '北' ? '北（0°）' : `${startObj.zh}（${startObj.deg}°）`;
+        const startLabelEn = chosen.start === '北' ? 'North (0°)' : `${startObj.en} (${startObj.deg}°)`;
+
+        zhText = `由 <span class="kw-highlight">${startLabelZh}</span> 順時針轉 <span class="kw-highlight">${chosen.deg} 度</span>，是哪一個方位？`;
+        enText = `Turn <span class="kw-highlight">${chosen.deg}°</span> clockwise from <span class="kw-highlight">${startLabelEn}</span>. Which direction is it?`;
+        cantoneseVoiceText = `由${startObj.zh}順時針轉${chosen.deg}度，係邊一個方位？`;
+
+        visualCanvas.innerHTML = renderCompassSVG({ startDeg: startObj.deg, turnDeg: chosen.deg, clockwise: true, labelMode, showSector, showStartArrow });
+        const distractors = shuffle(DIRS_8.filter(d => d.zh !== chosen.ans && d.zh !== chosen.start)).slice(0, 3);
+        const choices = shuffle([ansObj, ...distractors]);
+        optionsFlex.innerHTML = choices.map(c => `
+          <button class="option-btn" onclick="handleBtnAnswer('${c.zh}', this)">🧭 ${c.zh} / ${c.en}</button>
+        `).join('');
+      } else {
+        const dirObj = DIRS_8.find(d => d.zh === chosen.dir);
+        currentQ = {
+          correctVal: chosen.ans,
+          startDeg: 0,
+          targetDeg: dirObj.deg,
+          turnDeg: dirObj.deg,
+          clockwise: true,
+          labelMode,
+          showSector,
+          showStartArrow
+        };
+
+        zhText = `如果北是 0°，由北順時針轉到 <span class="kw-highlight">${dirObj.zh}</span> 是多少度？`;
+        enText = `If North is 0°, turning clockwise from North to <span class="kw-highlight">${dirObj.en}</span> is how many degrees?`;
+        cantoneseVoiceText = `如果北係零度，由北順時針轉到${dirObj.zh}係多少度？`;
+
+        visualCanvas.innerHTML = renderCompassSVG({ startDeg: 0, turnDeg: dirObj.deg, clockwise: true, labelMode, showSector, showStartArrow });
+        const allDegs = ['45°', '90°', '135°', '180°', '225°', '270°', '315°'];
+        const distractors = shuffle(allDegs.filter(x => x !== chosen.ans)).slice(0, 3);
+        const choices = shuffle([chosen.ans, ...distractors]);
+        optionsFlex.innerHTML = choices.map(c => `
+          <button class="option-btn" onclick="handleBtnAnswer('${c}', this)">📐 ${c}</button>
+        `).join('');
+      }
+    }
+
+    // ==========================================
+    // STAGE 4: 方格與真實建築平面圖導航
+    // ==========================================
+    else if (currentStage === 4) {
+      const { northDeg, northOnly } = getMapCompassConfig(qIndex);
+
+      if (diffLevel === 1) {
+        const allLandmarks = [
+          { id: 'star', icon: '⭐', label: '星星 Star' },
+          { id: 'gem', icon: '💎', label: '寶石 Gem' },
+          { id: 'balloon', icon: '🎈', label: '氣球 Balloon' },
+          { id: 'gift', icon: '🎁', label: '禮物 Gift' },
+          { id: 'apple', icon: '🍎', label: '蘋果 Apple' },
+          { id: 'rocket', icon: '🚀', label: '火箭 Rocket' },
+          { id: 'crown', icon: '👑', label: '皇冠 Crown' },
+          { id: 'bell', icon: '🔔', label: '鈴鐺 Bell' }
+        ];
+        // Dynamically place 5 landmarks on distinct cells each question!
+        const coords = shuffle([
+          { r: 0, c: 1 }, { r: 0, c: 3 }, { r: 1, c: 0 }, { r: 1, c: 4 },
+          { r: 2, c: 2 }, { r: 3, c: 0 }, { r: 3, c: 4 }, { r: 4, c: 1 }, { r: 4, c: 3 }
+        ]);
+        const chosenLms = shuffle(allLandmarks).slice(0, 5).map((item, idx) => ({
+          ...item, r: coords[idx].r, c: coords[idx].c
+        }));
+
+        const targetLm = getNextNonRepeatingQ(
+          chosenLms,
+          l => `s4_grid_${l.id}`,
+          l => l.id
+        );
+        const dirs4 = ['北', '東', '南', '西'];
+        let validScenario = null;
+        for (let attempt = 0; attempt < 120; attempt++) {
+          const d1 = dirs4[Math.floor(Math.random() * 4)];
+          const d2 = dirs4.filter(d => d !== d1 && compassToScreenDelta(d, 0).dr !== -compassToScreenDelta(d1, 0).dr)[Math.floor(Math.random() * 2)];
+          const s1 = 1 + Math.floor(Math.random() * 2);
+          const s2 = 1 + Math.floor(Math.random() * 2);
+          const v1 = compassToScreenDelta(d1, northDeg);
+          const v2 = compassToScreenDelta(d2, northDeg);
+          const startR = targetLm.r - v1.dr * s1 - v2.dr * s2;
+          const startC = targetLm.c - v1.dc * s1 - v2.dc * s2;
+          if (startR >= 0 && startR < 5 && startC >= 0 && startC < 5 && !chosenLms.some(l => l.r === startR && l.c === startC)) {
+            validScenario = { d1, s1, d2, s2, start: { r: startR, c: startC } };
+            break;
+          }
+        }
+        const d1En = DIRS_8.find(x => x.zh === validScenario.d1).en;
+        const d2En = DIRS_8.find(x => x.zh === validScenario.d2).en;
+        currentQ = { correctVal: targetLm.id, dest: { r: targetLm.r, c: targetLm.c }, isFloorPlan: false };
+
+        zhText = `由 🚩 起點出發，先向<span class="kw-highlight">${validScenario.d1}</span>行 ${validScenario.s1} 格，再向<span class="kw-highlight">${validScenario.d2}</span>行 ${validScenario.s2} 格，終點在哪裡？`;
+        enText = `From Start 🚩, move ${validScenario.s1} <span class="kw-highlight">${d1En}</span>, then ${validScenario.s2} <span class="kw-highlight">${d2En}</span>. Where is the destination?`;
+        cantoneseVoiceText = `由起點出發，先向${validScenario.d1}行${validScenario.s1}格，再向${validScenario.d2}行${validScenario.s2}格，終點喺邊度？`;
+
+        let gridHtml = `<div class="grid-5x5">`;
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 5; c++) {
+            const isStart = (r === validScenario.start.r && c === validScenario.start.c);
+            const lm = chosenLms.find(item => item.r === r && item.c === c);
+            if (isStart) gridHtml += `<div class="g-cell start-cell" id="cell_${r}_${c}">🚩<span class="g-label">起點</span></div>`;
+            else if (lm) gridHtml += `<div class="g-cell clickable-cell" id="cell_${r}_${c}" onclick="handleGridCellClick('${lm.id}')">${lm.icon}<span class="g-label">${lm.label}</span></div>`;
+            else gridHtml += `<div class="g-cell" id="cell_${r}_${c}"></div>`;
+          }
+        }
+        gridHtml += `</div>`;
+
+        visualCanvas.innerHTML = `
+          <div class="map-scene">
+            <div class="map-left-col">${gridHtml}</div>
+            <div class="map-right-col">${renderSimpleCompass(northDeg, northOnly)}</div>
+          </div>
+        `;
+        const choices = shuffle([targetLm, ...shuffle(chosenLms.filter(x => x.id !== targetLm.id)).slice(0, 3)]);
+        optionsFlex.innerHTML = choices.map(c => `<button class="option-btn" onclick="handleBtnAnswer('${c.id}', this)">${c.icon} ${c.label}</button>`).join('');
+      } else {
+        const themeObj = REALISTIC_FLOOR_PLANS[themeKey];
+        const mission = getNextNonRepeatingQ(
+          themeObj.navMissions,
+          m => `${themeKey}_${m.startId}_${m.targetId}_${northDeg}`,
+          m => m.targetId
+        );
+        const startRm = themeObj.rooms.find(r => r.id === mission.startId);
+        const targetRm = themeObj.rooms.find(r => r.id === mission.targetId);
+
+        const screenV1 = compassToScreenDelta(mission.d1, 0);
+        const twistedD1 = exactScreenDeltaToCompass(screenV1.dr, screenV1.dc, northDeg);
+        const d1En = DIRS_8.find(x => x.zh === twistedD1).en;
+
+        let twistedD2 = null, d2En = null;
+        if (mission.d2) {
+          const screenV2 = compassToScreenDelta(mission.d2, 0);
+          twistedD2 = exactScreenDeltaToCompass(screenV2.dr, screenV2.dc, northDeg);
+          d2En = DIRS_8.find(x => x.zh === twistedD2).en;
+        }
+
+        const built = buildRealisticArchFloorPlan(themeKey, {
+          startId: startRm.id,
+          interactiveIds: themeObj.rooms.filter(r => r.id !== startRm.id).map(r => r.id)
+        });
+
+        currentQ = { correctVal: targetRm.id, targetShopId: targetRm.id, isFloorPlan: true };
+
+        if (twistedD2) {
+          zhText = `在${themeObj.titleZh}中，由 ${startRm.icon} ${startRm.zh}先向<span class="kw-highlight">${twistedD1}</span>移 ${mission.s1} 格，再向<span class="kw-highlight">${twistedD2}</span>移 ${mission.s2} 格，會到達哪裡？`;
+          enText = `On the ${themeObj.titleEn}, move ${mission.s1} unit(s) <span class="kw-highlight">${d1En}</span> from ${startRm.en} ${startRm.icon}, then ${mission.s2} <span class="kw-highlight">${d2En}</span>. Where do you reach?`;
+          cantoneseVoiceText = `喺${themeObj.titleZh}入面，由${startRm.zh}先向${twistedD1}移${mission.s1}格，再向${twistedD2}移${mission.s2}格，會到達邊度？`;
+        } else {
+          zhText = `在${themeObj.titleZh}中，由 ${startRm.icon} ${startRm.zh}向<span class="kw-highlight">${twistedD1}</span>移 ${mission.s1} 格，會到達哪裡？`;
+          enText = `On the ${themeObj.titleEn}, move ${mission.s1} unit(s) <span class="kw-highlight">${d1En}</span> from ${startRm.en} ${startRm.icon}. Where do you reach?`;
+          cantoneseVoiceText = `喺${themeObj.titleZh}入面，由${startRm.zh}向${twistedD1}移${mission.s1}格，會到達邊度？`;
+        }
+
+        const legendHtml = `
+          <div class="legend-box">
+            <div class="legend-title">${themeObj.legendTitle}</div>
+            ${built.places.slice(0, 6).map(s => `<div class="legend-item">${s.icon} ${s.zh} ${s.en}</div>`).join('')}
+          </div>
+        `;
+
+        visualCanvas.innerHTML = `
+          <div class="map-scene">
+            <div class="map-left-col">${built.html}</div>
+            <div class="map-right-col">
+              ${renderSimpleCompass(northDeg, northOnly)}
+              ${legendHtml}
+            </div>
+          </div>
+        `;
+
+        const distractors = shuffle(themeObj.rooms.filter(x => x.id !== targetRm.id && x.id !== startRm.id)).slice(0, 3);
+        const choices = shuffle([targetRm, ...distractors]);
+        optionsFlex.innerHTML = choices.map(c => `<button class="option-btn" onclick="handleBtnAnswer('${c.id}', this)">${c.icon} ${c.zh} / ${c.en}</button>`).join('');
+      }
+    }
+
+    // ==========================================
+    // STAGE 5: 相對方位 (Dynamic 8-direction relative builder + 5 Floor Plans)
+    // ==========================================
+    else if (currentStage === 5) {
+      const { northDeg, northOnly } = getMapCompassConfig(qIndex);
+
+      if (diffLevel === 1) {
+        const placeBank = [
+          { nameZh: '車站', nameEn: 'Station', icon: '🚉' },
+          { nameZh: '學校', nameEn: 'School', icon: '🏫' },
+          { nameZh: '醫院', nameEn: 'Hospital', icon: '🏥' },
+          { nameZh: '升降機', nameEn: 'Lift', icon: '🛗' },
+          { nameZh: '咖啡店', nameEn: 'Café', icon: '☕' },
+          { nameZh: '戲院', nameEn: 'Cinema', icon: '🎬' },
+          { nameZh: '書店', nameEn: 'Bookstore', icon: '📚' },
+          { nameZh: '公園', nameEn: 'Park', icon: '🌳' },
+          { nameZh: '郵局', nameEn: 'Post Office', icon: '📮' }
+        ];
+        // Generate valid 3x3 relative chain scenarios across all 4 cardinal directions
+        const dirCombos = [
+          { d1: '東', d2: '東' }, { d1: '西', d2: '西' }, { d1: '北', d2: '北' }, { d1: '南', d2: '南' },
+          { d1: '東', d2: '北' }, { d1: '東', d2: '南' }, { d1: '西', d2: '北' }, { d1: '西', d2: '南' },
+          { d1: '北', d2: '東' }, { d1: '北', d2: '西' }, { d1: '南', d2: '東' }, { d1: '南', d2: '西' }
+        ];
+        const chosenCombo = getNextNonRepeatingQ(
+          dirCombos,
+          c => `s5_l1_${c.d1}_${c.d2}_${northDeg}`,
+          c => {
+            const v1 = compassToScreenDelta(c.d1, northDeg);
+            const v2 = compassToScreenDelta(c.d2, northDeg);
+            return exactScreenDeltaToCompass(v1.dr + v2.dr, v1.dc + v2.dc, northDeg);
+          }
+        );
+
+        const picked = shuffle(placeBank).slice(0, 3);
+        const sc = { b: picked[0], c: picked[1], a: picked[2], d1: chosenCombo.d1, d2: chosenCombo.d2 };
+        const v1 = compassToScreenDelta(sc.d1, northDeg);
+        const v2 = compassToScreenDelta(sc.d2, northDeg);
+        const bR = -Math.min(0, v1.dr, v1.dr + v2.dr);
+        const bC = -Math.min(0, v1.dc, v1.dc + v2.dc);
+        const cR = bR + v1.dr, cC = bC + v1.dc;
+        const aR = cR + v2.dr, aC = cC + v2.dc;
+        const ansDir = exactScreenDeltaToCompass(aR - bR, aC - bC, northDeg);
+
+        currentQ = { correctVal: ansDir, aPos: { r: aR, c: aC }, isFloorPlan: false };
+        const d1En = DIRS_8.find(x => x.zh === sc.d1).en;
+        const d2En = DIRS_8.find(x => x.zh === sc.d2).en;
+        const clueZh = `${sc.c.icon} ${sc.c.nameZh}在 ${sc.b.icon} ${sc.b.nameZh}的${sc.d1}面，${sc.a.icon} ${sc.a.nameZh}在 ${sc.c.icon} ${sc.c.nameZh}的${sc.d2}面`;
+        const clueEn = `${sc.c.nameEn} is ${d1En} of ${sc.b.nameEn}, and ${sc.a.nameEn} is ${d2En} of ${sc.c.nameEn}`;
+
+        zhText = `${clueZh}。請問 <span class="kw-highlight">${sc.a.icon} ${sc.a.nameZh}</span> 在 <span class="kw-highlight">${sc.b.icon} ${sc.b.nameZh}</span> 的哪一方？`;
+        enText = `${clueEn}. Which direction is <span class="kw-highlight">${sc.a.nameEn}</span> from <span class="kw-highlight">${sc.b.nameEn}</span>?`;
+        cantoneseVoiceText = `${clueZh}。請問${sc.a.nameZh}喺${sc.b.nameZh}嘅邊一方？`;
+
+        let gridHtml = `<div class="grid-3x3">`;
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            let item = (aR === r && aC === c) ? sc.a : ((bR === r && bC === c) ? sc.b : ((cR === r && cC === c) ? sc.c : null));
+            if (item) {
+              gridHtml += `<div class="g-cell ${item === sc.b ? 'start-cell' : ''}" id="rel_${r}_${c}">${item.icon}<span class="g-label">${item.nameZh}</span></div>`;
+            } else {
+              gridHtml += `<div class="g-cell"></div>`;
+            }
+          }
+        }
+        gridHtml += `</div>`;
+
+        visualCanvas.innerHTML = `
+          <div class="map-scene">
+            <div class="map-left-col">${gridHtml}</div>
+            <div class="map-right-col">${renderSimpleCompass(northDeg, northOnly)}</div>
+          </div>
+        `;
+        const ansObj = DIRS_8.find(d => d.zh === ansDir);
+        const choices = shuffle([ansObj, ...shuffle(DIRS_8.filter(d => d.zh !== ansDir)).slice(0, 3)]);
+        optionsFlex.innerHTML = choices.map(c => `<button class="option-btn" onclick="handleBtnAnswer('${c.zh}', this)">🧭 ${c.zh} / ${c.en}</button>`).join('');
+      } else {
+        const built = buildRealisticArchFloorPlan(themeKey);
+        const items = built.places;
+
+        let validPairs = [];
+        for (const a of items) {
+          for (const b of items) {
+            if (a.id === b.id) continue;
+            const ansDir = exactScreenDeltaToCompass(a.ar - b.ar, a.ac - b.ac, northDeg);
+            if (ansDir) {
+              validPairs.push({ a, b, ansDir, key: `s5_fp_${themeKey}_${a.id}_${b.id}_${northDeg}` });
+            }
+          }
+        }
+        const chosenPair = getNextNonRepeatingQ(
+          validPairs,
+          p => p.key,
+          p => p.ansDir
+        );
+        currentQ = { correctVal: chosenPair.ansDir, targetShopId: chosenPair.a.id, isFloorPlan: true };
+
+        zhText = `根據${built.theme.titleZh}，<span class="kw-highlight">${chosenPair.a.icon} ${chosenPair.a.zh}</span> 在 <span class="kw-highlight">${chosenPair.b.icon} ${chosenPair.b.zh}</span> 的哪一方？`;
+        enText = `On the ${built.theme.titleEn}, which direction is <span class="kw-highlight">${chosenPair.a.en}</span> from <span class="kw-highlight">${chosenPair.b.en}</span>?`;
+        cantoneseVoiceText = `根據${built.theme.titleZh}，${chosenPair.a.zh}喺${chosenPair.b.zh}嘅邊一方？`;
+
+        const legendHtml = `
+          <div class="legend-box">
+            <div class="legend-title">${built.theme.legendTitle}</div>
+            ${items.slice(0, 6).map(s => `<div class="legend-item">${s.icon} ${s.zh} ${s.en}</div>`).join('')}
+          </div>
+        `;
+
+        visualCanvas.innerHTML = `
+          <div class="map-scene">
+            <div class="map-left-col">${built.html}</div>
+            <div class="map-right-col">
+              ${renderSimpleCompass(northDeg, northOnly)}
+              ${legendHtml}
+            </div>
+          </div>
+        `;
+        setTimeout(() => {
+          const refEl = document.getElementById(`fp_${chosenPair.b.id}`);
+          if (refEl) refEl.classList.add('start-cell');
+        }, 10);
+
+        const ansObj = DIRS_8.find(d => d.zh === chosenPair.ansDir);
+        const choices = shuffle([ansObj, ...shuffle(DIRS_8.filter(d => d.zh !== chosenPair.ansDir)).slice(0, 3)]);
+        optionsFlex.innerHTML = choices.map(c => `<button class="option-btn" onclick="handleBtnAnswer('${c.zh}', this)">🧭 ${c.zh} / ${c.en}</button>`).join('');
+      }
+    }
+
+    // ==========================================
+    // STAGE 6: 路線圖與比例尺 (Expanded 16+ dynamic route/scale pools)
+    // ==========================================
+    else if (currentStage === 6) {
+      const { northDeg, northOnly } = getMapCompassConfig(qIndex);
+      const showFootsteps = qIndex < 3;
+
+      if (diffLevel <= 2) {
+        const pool = [
+          { scale: 100, leg1Dir: '東', leg1Steps: 3, leg2Dir: '北', leg2Steps: 2, key: 's6_g1' },
+          { scale: 100, leg1Dir: '東', leg1Steps: 2, leg2Dir: '北', leg2Steps: 4, key: 's6_g2' },
+          { scale: 50,  leg1Dir: '南', leg1Steps: 3, leg2Dir: '東', leg2Steps: 2, key: 's6_g3' },
+          { scale: 50,  leg1Dir: '西', leg1Steps: 3, leg2Dir: '北', leg2Steps: 3, key: 's6_g4' },
+          { scale: 200, leg1Dir: '北', leg1Steps: 2, leg2Dir: '東', leg2Steps: 3, key: 's6_g5' },
+          { scale: 20,  leg1Dir: '東', leg1Steps: 4, leg2Dir: '南', leg2Steps: 3, key: 's6_g6' },
+          { scale: 25,  leg1Dir: '西', leg1Steps: 2, leg2Dir: '南', leg2Steps: 2, key: 's6_g7' },
+          { scale: 30,  leg1Dir: '北', leg1Steps: 3, leg2Dir: '西', leg2Steps: 2, key: 's6_g8' },
+          { scale: 50,  leg1Dir: '東', leg1Steps: 4, leg2Dir: '北', leg2Steps: 3, key: 's6_g9' },
+          { scale: 100, leg1Dir: '南', leg1Steps: 2, leg2Dir: '西', leg2Steps: 3, key: 's6_g10' }
+        ];
+        const qData = getNextNonRepeatingQ(
+          pool,
+          q => `${showFootsteps}_${q.key}`,
+          q => `${(q.leg1Steps + q.leg2Steps) * q.scale} m`
+        );
+        const totalSteps = qData.leg1Steps + qData.leg2Steps;
+        const totalMeters = totalSteps * qData.scale;
+
+        const v1 = compassToScreenDelta(qData.leg1Dir, northDeg);
+        const v2 = compassToScreenDelta(qData.leg2Dir, northDeg);
+        const endDr = v1.dr * qData.leg1Steps + v2.dr * qData.leg2Steps;
+        const endDc = v1.dc * qData.leg1Steps + v2.dc * qData.leg2Steps;
+        const startR = endDr < 0 ? -endDr : (endDr > 0 ? 4 - endDr : 2);
+        const startC = endDc < 0 ? -endDc : (endDc > 0 ? 4 - endDc : 2);
+
+        currentQ = { correctVal: `${totalMeters} m` };
+        const d1En = DIRS_8.find(x => x.zh === qData.leg1Dir).en;
+        const d2En = DIRS_8.find(x => x.zh === qData.leg2Dir).en;
+
+        zhText = `根據比例尺，先向${qData.leg1Dir}行 ${qData.leg1Steps} 格，再向${qData.leg2Dir}行 ${qData.leg2Steps} 格，共行了多少米？`;
+        enText = `Using the scale, walk ${qData.leg1Steps} grids ${d1En}, then ${qData.leg2Steps} ${d2En}. Total distance?`;
+        cantoneseVoiceText = `根據比例尺，先向${qData.leg1Dir}行${qData.leg1Steps}格，再向${qData.leg2Dir}行${qData.leg2Steps}格，一共行咗多少米？`;
+
+        const pathSet = new Set();
+        let cr = startR, cc = startC;
+        for (let i = 1; i <= qData.leg1Steps; i++) { cr += v1.dr; cc += v1.dc; pathSet.add(`${cr}_${cc}`); }
+        for (let i = 1; i <= qData.leg2Steps; i++) { cr += v2.dr; cc += v2.dc; pathSet.add(`${cr}_${cc}`); }
+        const endKey = `${cr}_${cc}`;
+
+        let gridHtml = `<div class="grid-5x5">`;
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 5; c++) {
+            const key = `${r}_${c}`;
+            if (r === startR && c === startC) gridHtml += `<div class="g-cell start-cell">🚶</div>`;
+            else if (key === endKey) gridHtml += `<div class="g-cell target-highlight">🏁</div>`;
+            else if (showFootsteps && pathSet.has(key)) gridHtml += `<div class="g-cell path-cell" style="font-size:13px; color:#2563eb;">👣</div>`;
+            else gridHtml += `<div class="g-cell"></div>`;
+          }
+        }
+        gridHtml += `</div>`;
+
+        const scaleEl = showFootsteps
+          ? renderGridRedArrowScale(qData.scale, 5, 44, 2)
+          : renderLinearScaleBar(qData.scale, 'm', 4, 44, 2);
+
+        visualCanvas.innerHTML = `
+          <div class="map-scene">
+            <div class="map-left-col">
+              ${gridHtml}
+              ${scaleEl}
+            </div>
+            <div class="map-right-col">
+              ${renderSimpleCompass(northDeg, northOnly)}
+            </div>
+          </div>
+        `;
+
+        const choices = shuffle([
+          currentQ.correctVal,
+          `${(totalSteps - 1) * qData.scale} m`,
+          `${(totalSteps + 1) * qData.scale} m`,
+          `${totalSteps * (qData.scale === 100 ? 10 : 100)} m`
+        ]);
+        optionsFlex.innerHTML = choices.map(c => `<button class="option-btn" onclick="handleBtnAnswer('${c}', this)">📏 ${c}</button>`).join('');
+      } else {
+        const themeObj = REALISTIC_FLOOR_PLANS[themeKey];
+        const route = getNextNonRepeatingQ(
+          themeObj.routes,
+          r => `${themeKey}_${r.startId}_${r.endId}`,
+          r => `${r.steps * themeObj.scaleUnit} m`
+        );
+        const scaleUnit = themeObj.scaleUnit;
+        const totalMeters = route.steps * scaleUnit;
+        currentQ = { correctVal: `${totalMeters} m`, targetShopId: route.endId, isFloorPlan: true };
+
+        const built = buildRealisticArchFloorPlan(themeKey, { startId: route.startId });
+        zhText = `根據${themeObj.titleZh}比例尺，${route.routeZh}，實際行了多少米？`;
+        enText = `Using the ${themeObj.titleEn} scale, walk ${route.routeEn}. What is the actual distance?`;
+        cantoneseVoiceText = `根據${themeObj.titleZh}比例尺，${route.routeZh}，實際行咗多少米？`;
+
+        const legendHtml = `
+          <div class="legend-box">
+            <div class="legend-title">${themeObj.legendTitle}</div>
+            ${built.places.slice(0, 6).map(s => `<div class="legend-item">${s.icon} ${s.zh} ${s.en}</div>`).join('')}
+          </div>
+        `;
+
+        visualCanvas.innerHTML = `
+          <div class="map-scene">
+            <div class="map-left-col">
+              ${built.html}
+              ${renderLinearScaleBar(scaleUnit, 'm', 6, 32, 3)}
+            </div>
+            <div class="map-right-col">
+              ${renderSimpleCompass(northDeg, northOnly)}
+              ${legendHtml}
+            </div>
+          </div>
+        `;
+        setTimeout(() => {
+          const endEl = document.getElementById(`fp_${route.endId}`);
+          if (endEl) endEl.classList.add('target-highlight');
+        }, 10);
+
+        const choices = shuffle([
+          currentQ.correctVal,
+          `${(route.steps - 1) * scaleUnit} m`,
+          `${(route.steps + 1) * scaleUnit} m`,
+          `${(route.steps + 2) * scaleUnit} m`
+        ]);
+        optionsFlex.innerHTML = choices.map(c => `<button class="option-btn" onclick="handleBtnAnswer('${c}', this)">📏 ${c}</button>`).join('');
+      }
+    }
+
+    // ==========================================
+    // STAGE 7: 多元建築平面圖綜合挑戰 (Expanded Warmup + 5 Floor Plans)
+    // ==========================================
+    else if (currentStage === 7) {
+      const { northDeg, northOnly } = getMapCompassConfig(qIndex);
+
+      if (diffLevel === 1) {
+        const mapLandmarks = [
+          { id: 'lib', icon: '📚', zh: '圖書館', en: 'Library', r: 0, c: 2 },
+          { id: 'play', icon: '⚽', zh: '操場', en: 'Playground', r: 1, c: 1 },
+          { id: 'mtr', icon: '🚇', zh: '港鐵站', en: 'MTR Station', r: 2, c: 0 },
+          { id: 'hosp', icon: '🏥', zh: '醫院', en: 'Hospital', r: 0, c: 0 },
+          { id: 'post', icon: '📮', zh: '郵局', en: 'Post Office', r: 2, c: 2 }
+        ];
+        const askScale = qIndex === 1;
+        const scaleUnit = [50, 100, 200][Math.floor(Math.random() * 3)];
+
+        if (askScale) {
+          const distPairs = [
+            { a: 'hosp', b: 'lib', grids: 2, key: 's7_w_scale1' },
+            { a: 'hosp', b: 'mtr', grids: 2, key: 's7_w_scale2' },
+            { a: 'lib', b: 'post', grids: 2, key: 's7_w_scale3' },
+            { a: 'mtr', b: 'post', grids: 2, key: 's7_w_scale4' }
+          ];
+          const dp = getNextNonRepeatingQ(
+            distPairs,
+            x => `${x.key}_${scaleUnit}`,
+            x => `${x.grids * scaleUnit} m`
+          );
+          const objA = mapLandmarks.find(x => x.id === dp.a);
+          const objB = mapLandmarks.find(x => x.id === dp.b);
+          const ansMeters = `${dp.grids * scaleUnit} m`;
+          currentQ = { correctVal: ansMeters };
+
+          zhText = `根據地圖下方的比例尺，<span class="kw-highlight">${objA.icon} ${objA.zh}</span> 與 <span class="kw-highlight">${objB.icon} ${objB.zh}</span> 相距多少米？（圖上相距 ${dp.grids} cm）`;
+          enText = `Using the scale bar below the map, what is the distance between <span class="kw-highlight">${objA.en}</span> and <span class="kw-highlight">${objB.en}</span> (${dp.grids} cm apart)?`;
+          cantoneseVoiceText = `根據地圖下方嘅比例尺，${objA.zh}同${objB.zh}相距多少米？`;
+
+          const choices = shuffle([ansMeters, `${1 * scaleUnit} m`, `${3 * scaleUnit} m`, `${4 * scaleUnit} m`]);
+          optionsFlex.innerHTML = choices.map(c => `<button class="option-btn" onclick="handleBtnAnswer('${c}', this)">📏 ${c}</button>`).join('');
+        } else {
+          // Build all 8 exact pairs from the 3x3 map
+          let dirPairs = [];
+          for (const a of mapLandmarks) {
+            for (const b of mapLandmarks) {
+              if (a.id === b.id) continue;
+              const d = exactScreenDeltaToCompass(a.r - b.r, a.c - b.c, northDeg);
+              if (d) dirPairs.push({ target: a.id, ref: b.id, ansDir: d, key: `s7_w_${a.id}_${b.id}_${northDeg}` });
+            }
+          }
+          const pair = getNextNonRepeatingQ(
+            dirPairs,
+            x => x.key,
+            x => x.ansDir
+          );
+          const targetObj = mapLandmarks.find(x => x.id === pair.target);
+          const refObj = mapLandmarks.find(x => x.id === pair.ref);
+          const ansDir = pair.ansDir;
+          currentQ = { correctVal: ansDir, targetObj };
+
+          zhText = `根據地圖與圖例，<span class="kw-highlight">${targetObj.icon} ${targetObj.zh}</span> 在 <span class="kw-highlight">${refObj.icon} ${refObj.zh}</span> 的哪一方？`;
+          enText = `Using the map and legend, which direction is <span class="kw-highlight">${targetObj.en}</span> from <span class="kw-highlight">${refObj.en}</span>?`;
+          cantoneseVoiceText = `根據地圖同圖例，${targetObj.zh}喺${refObj.zh}嘅邊一方？`;
+
+          const ansObj = DIRS_8.find(d => d.zh === ansDir);
+          const choices = shuffle([ansObj, ...shuffle(DIRS_8.filter(d => d.zh !== ansDir)).slice(0, 3)]);
+          optionsFlex.innerHTML = choices.map(c => `<button class="option-btn" onclick="handleBtnAnswer('${c.zh}', this)">🧭 ${c.zh} / ${c.en}</button>`).join('');
+        }
+
+        let gridHtml = `<div class="grid-3x3">`;
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            const lm = mapLandmarks.find(x => x.r === r && x.c === c);
+            gridHtml += lm ? `<div class="g-cell" id="map7_${lm.id}">${lm.icon}</div>` : `<div class="g-cell" style="background:#f8fafc;"></div>`;
+          }
+        }
+        gridHtml += `</div>`;
+
+        const legendHtml = `
+          <div class="legend-box">
+            <div class="legend-title">🗺️ 圖例 Legend</div>
+            ${mapLandmarks.map(lm => `<div class="legend-item">${lm.icon} ${lm.zh} ${lm.en}</div>`).join('')}
+          </div>
+        `;
+
+        visualCanvas.innerHTML = `
+          <div class="map-scene">
+            <div class="map-left-col">
+              ${gridHtml}
+              ${renderLinearScaleBar(scaleUnit, 'm', 3, 64, 2)}
+            </div>
+            <div class="map-right-col">
+              ${renderSimpleCompass(northDeg, northOnly)}
+              ${legendHtml}
+            </div>
+          </div>
+        `;
+      } else {
+        const askScaleQuestion = (qIndex % 2 === 1);
+        const themeObj = REALISTIC_FLOOR_PLANS[themeKey];
+        const built = buildRealisticArchFloorPlan(themeKey);
+        const items = built.places;
+        const scaleUnit = themeObj.scaleUnit;
+
+        if (askScaleQuestion) {
+          const sc = getNextNonRepeatingQ(
+            themeObj.scalePairs,
+            x => `${themeKey}_${x.a}_${x.b}`,
+            x => `${x.cm * scaleUnit} m`
+          );
+          const objA = items.find(x => x.id === sc.a);
+          const objB = items.find(x => x.id === sc.b);
+          const totalMeters = sc.cm * scaleUnit;
+          currentQ = { correctVal: `${totalMeters} m`, targetShopId: objB.id, isFloorPlan: true };
+
+          zhText = `在${themeObj.titleZh}上，<span class="kw-highlight">${objA.icon} ${objA.zh}</span> 到 <span class="kw-highlight">${objB.icon} ${objB.zh}</span> 的圖上距離是 ${sc.cm} cm，實際距離是多少米？`;
+          enText = `On the ${themeObj.titleEn}, <span class="kw-highlight">${objA.en}</span> to <span class="kw-highlight">${objB.en}</span> is ${sc.cm} cm on the map. Actual distance?`;
+          cantoneseVoiceText = `喺${themeObj.titleZh}上面，${objA.zh}到${objB.zh}嘅圖上距離係${sc.cm}厘米，實際距離係多少米？`;
+
+          const legendHtml = `
+            <div class="legend-box">
+              <div class="legend-title">${themeObj.legendTitle}</div>
+              ${items.slice(0, 6).map(s => `<div class="legend-item">${s.icon} ${s.zh} ${s.en}</div>`).join('')}
+            </div>
+          `;
+
+          visualCanvas.innerHTML = `
+            <div class="map-scene">
+              <div class="map-left-col">
+                ${built.html}
+                ${renderLinearScaleBar(scaleUnit, 'm', 6, 32, 3)}
+              </div>
+              <div class="map-right-col">
+                ${renderSimpleCompass(northDeg, northOnly)}
+                ${legendHtml}
+              </div>
+            </div>
+          `;
+          setTimeout(() => {
+            const elA = document.getElementById(`fp_${objA.id}`);
+            const elB = document.getElementById(`fp_${objB.id}`);
+            if (elA) elA.classList.add('start-cell');
+            if (elB) elB.classList.add('target-highlight');
+          }, 10);
+
+          const choices = shuffle([
+            `${totalMeters} m`,
+            `${(sc.cm - 1) * scaleUnit} m`,
+            `${(sc.cm + 1) * scaleUnit} m`,
+            `${sc.cm * (scaleUnit === 20 ? 10 : 50)} m`
+          ]);
+          optionsFlex.innerHTML = choices.map(c => `<button class="option-btn" onclick="handleBtnAnswer('${c}', this)">📏 ${c}</button>`).join('');
+        } else {
+          let validPairs = [];
+          for (const a of items) {
+            for (const b of items) {
+              if (a.id === b.id) continue;
+              const ansDir = exactScreenDeltaToCompass(a.ar - b.ar, a.ac - b.ac, northDeg);
+              if (ansDir) {
+                validPairs.push({ a, b, ansDir, key: `s7_dir_${themeKey}_${a.id}_${b.id}_${northDeg}` });
+              }
+            }
+          }
+          const chosenPair = getNextNonRepeatingQ(
+            validPairs,
+            p => p.key,
+            p => p.ansDir
+          );
+          currentQ = { correctVal: chosenPair.ansDir, targetShopId: chosenPair.a.id, isFloorPlan: true };
+
+          zhText = `根據${themeObj.titleZh}，<span class="kw-highlight">${chosenPair.a.icon} ${chosenPair.a.zh}</span> 在 <span class="kw-highlight">${chosenPair.b.icon} ${chosenPair.b.zh}</span> 的哪一方？`;
+          enText = `Using the ${themeObj.titleEn}, which direction is <span class="kw-highlight">${chosenPair.a.en}</span> from <span class="kw-highlight">${chosenPair.b.en}</span>?`;
+          cantoneseVoiceText = `根據${themeObj.titleZh}，${chosenPair.a.zh}喺${chosenPair.b.zh}嘅邊一方？`;
+
+          const legendHtml = `
+            <div class="legend-box">
+              <div class="legend-title">${themeObj.legendTitle}</div>
+              ${items.slice(0, 6).map(s => `<div class="legend-item">${s.icon} ${s.zh} ${s.en}</div>`).join('')}
+            </div>
+          `;
+
+          visualCanvas.innerHTML = `
+            <div class="map-scene">
+              <div class="map-left-col">
+                ${built.html}
+                ${renderLinearScaleBar(scaleUnit, 'm', 6, 32, 3)}
+              </div>
+              <div class="map-right-col">
+                ${renderSimpleCompass(northDeg, northOnly)}
+                ${legendHtml}
+              </div>
+            </div>
+          `;
+          setTimeout(() => {
+            const refEl = document.getElementById(`fp_${chosenPair.b.id}`);
+            if (refEl) refEl.classList.add('start-cell');
+          }, 10);
+
+          const ansObj = DIRS_8.find(d => d.zh === chosenPair.ansDir);
+          const choices = shuffle([ansObj, ...shuffle(DIRS_8.filter(d => d.zh !== chosenPair.ansDir)).slice(0, 3)]);
+          optionsFlex.innerHTML = choices.map(c => `<button class="option-btn" onclick="handleBtnAnswer('${c.zh}', this)">🧭 ${c.zh} / ${c.en}</button>`).join('');
+        }
+      }
+    }
+
+    document.getElementById('textZh').innerHTML = zhText;
+    document.getElementById('textEn').innerHTML = enText;
+    speakCantonese(cantoneseVoiceText);
+  }
+
+  function replayVoice() {
+    if (cantoneseVoiceText) speakCantonese(cantoneseVoiceText);
+  }
+
+  function handleGridCellClick(clickedId) {
+    if (isAnswerLocked) return;
+    if (clickedId === currentQ.correctVal) {
+      triggerSuccess();
+    } else {
+      triggerWrong();
+    }
+  }
+
+  function handleBtnAnswer(selectedVal, btnEl) {
+    if (isAnswerLocked) return;
+    if (selectedVal === currentQ.correctVal) {
+      if (btnEl) btnEl.classList.add('correct-btn');
+      triggerSuccess();
+    } else {
+      if (btnEl) {
+        btnEl.classList.add('wrong-btn');
+        setTimeout(() => btnEl.classList.remove('wrong-btn'), 700);
+      }
+      triggerWrong();
+    }
+  }
+
+  function triggerWrong() {
+    playSound('wrong');
+    currentQHadWrong = true;
+    totalWrongClicks++;
+    const stageCard = document.getElementById('stageCard');
+    stageCard.classList.add('wrong-flash');
+    document.getElementById('feedback').className = 'feedback wrong';
+    document.getElementById('feedback').innerText = '❌ 不對喔，再試一次！ Try Again!';
+    setTimeout(() => stageCard.classList.remove('wrong-flash'), 600);
+  }
+
+  function triggerSuccess() {
+    if (isAnswerLocked) return;
+    isAnswerLocked = true;
+    playSound('win');
+
+    questionResults[qIndex] = !currentQHadWrong;
+
+    const stageCard = document.getElementById('stageCard');
+    stageCard.classList.add('correct-flash');
+    document.getElementById('feedback').className = 'feedback correct';
+    document.getElementById('feedback').innerText = '🎉 答對了！ Correct!';
+
+    if (currentStage <= 3 && currentQ.startDeg !== undefined && currentQ.targetDeg !== undefined) {
+      document.getElementById('visualCanvas').innerHTML = renderCompassSVG({
+        startDeg: currentQ.startDeg,
+        turnDeg: currentQ.turnDeg || 0,
+        clockwise: currentQ.clockwise !== false,
+        showDegrees: currentStage === 3,
+        targetDeg: currentQ.targetDeg,
+        revealed: true,
+        labelMode: 'all8',
+        showSector: true,
+        showStartArrow: true
+      });
+    } else if (currentQ.isFloorPlan && currentQ.targetShopId) {
+      const fpEl = document.getElementById(`fp_${currentQ.targetShopId}`);
+      if (fpEl) fpEl.classList.add('target-highlight');
+    } else if (currentStage === 4 && currentQ.dest) {
+      const destCell = document.getElementById(`cell_${currentQ.dest.r}_${currentQ.dest.c}`);
+      if (destCell) destCell.classList.add('target-highlight');
+    } else if (currentStage === 5 && currentQ.aPos) {
+      const targetCell = document.getElementById(`rel_${currentQ.aPos.r}_${currentQ.aPos.c}`);
+      if (targetCell) targetCell.classList.add('target-highlight');
+    } else if (currentStage === 7 && currentQ.targetObj) {
+      const mapCell = document.getElementById(`map7_${currentQ.targetObj.id}`);
+      if (mapCell) mapCell.classList.add('target-highlight');
+    }
+
+    setTimeout(() => {
+      qIndex++;
+      updateDots();
+      if (qIndex >= TOTAL_Q) {
+        showMarkingPage();
+      } else {
+        initQuestion();
+      }
+    }, 1150);
+  }
+
+  function showMarkingPage() {
+    stopStageTimer();
+    playSound('win');
+
+    const elapsedMs = Date.now() - stageStartTime;
+    const { mmss, totalSec, mins, secs } = formatDuration(elapsedMs);
+    const correctCount = questionResults.filter(Boolean).length;
+    const wrongCount = TOTAL_Q - correctCount;
+
+    speakCantonese(`恭喜完成層階${currentStage}！你答對咗${correctCount}題，答錯${wrongCount}題，用咗${mins > 0 ? mins + '分' : ''}${secs}秒！`);
+
+    document.getElementById('markingTitle').innerText = `層階 ${currentStage} 成績報告 Marking Page`;
+    document.getElementById('markingSubtitle').innerText = `Stage ${currentStage} Performance Summary`;
+
+    const gradeBadge = document.getElementById('gradeBadge');
+    const markingEmoji = document.getElementById('markingEmoji');
+    if (correctCount === TOTAL_Q) {
+      markingEmoji.innerText = '🏆';
+      gradeBadge.innerText = '🌟 滿分表現！ Perfect Score!';
+      gradeBadge.style.background = '#dcfce7';
+      gradeBadge.style.color = '#15803d';
+    } else if (correctCount >= 7) {
+      markingEmoji.innerText = '🏅';
+      gradeBadge.innerText = '👍 表現良好！ Good Job!';
+      gradeBadge.style.background = '#dbeafe';
+      gradeBadge.style.color = '#1e3a8a';
+    } else {
+      markingEmoji.innerText = '💪';
+      gradeBadge.innerText = '📖 繼續努力！ Keep Practicing!';
+      gradeBadge.style.background = '#fef3c7';
+      gradeBadge.style.color = '#b45309';
+    }
+
+    document.getElementById('statCorrectNum').innerText = `${correctCount} / ${TOTAL_Q}`;
+    document.getElementById('statWrongNum').innerText = `${wrongCount} / ${TOTAL_Q}`;
+    document.getElementById('statWrongSub').innerText = `Wrong (${totalWrongClicks} 次錯誤)`;
+    document.getElementById('statTimeNum').innerText = mmss;
+    document.getElementById('statTimeSub').innerText = mins > 0 ? `${mins}分${secs}秒 (${totalSec}s)` : `${totalSec} 秒 (sec)`;
+
+    const reviewGrid = document.getElementById('qReviewGrid');
+    reviewGrid.innerHTML = questionResults.map((passed, idx) => `
+      <div class="q-pill ${passed ? 'pass' : 'fail'}">
+        <span>Q${idx + 1}</span>
+        <span style="font-size:14px;">${passed ? '✅' : '❌'}</span>
+      </div>
+    `).join('');
+
+    const nextBtn = document.getElementById('nextLevelBtn');
+    if (currentStage < 7) {
+      nextBtn.innerText = `前往層階 ${currentStage + 1} ➔ Next`;
+      nextBtn.onclick = () => {
+        currentStage++;
+        resetStageMetrics();
+        initQuestion();
+      };
+    } else {
+      nextBtn.innerText = `🔄 從層階 1 重新開始 Restart`;
+      nextBtn.onclick = () => {
+        currentStage = 1;
+        resetStageMetrics();
+        initQuestion();
+      };
+    }
+
+    document.getElementById('markingModal').classList.remove('hidden');
+  }
+
+  // Start Game
+  resetStageMetrics();
+  initQuestion();
+</script>
+</body>
+</html>
